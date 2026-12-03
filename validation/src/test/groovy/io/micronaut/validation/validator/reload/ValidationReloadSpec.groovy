@@ -44,11 +44,11 @@ class ValidationReloadSpec extends Specification {
         then:
         thrown(UnexpectedTypeException)
 
-        when:
-        def registered = register(context)
+        when: 'only a constraint validator is registered'
+        def registeredValidator = registerValidator(context)
         Validator fresh = context.getBean(Validator)
 
-        then: 'the validator and what it is built from were recreated, and read the new definitions'
+        then: 'the validator and what it is built from were recreated, and read the new definition'
         !fresh.is(validator)
         !context.getBean(ValueExtractorRegistry).is(extractors)
         !context.getBean(ValidatorFactory).is(validatorFactory)
@@ -56,15 +56,30 @@ class ValidationReloadSpec extends Specification {
         context.getBean(ValidatorFactory).validator.is(fresh)
         fresh.validate(new ReloadCounter(2))*.propertyPath*.toString() == ['count']
         fresh.validate(new ReloadCounter(3)).isEmpty()
-        context.getBean(ConstraintValidatorRegistry).findConstraintValidator(ReloadOdd, Integer).get().is(registered.validator)
-        context.getBean(ValueExtractorRegistry).findValueExtractors(ReloadBox)*.valueExtractor() == [registered.extractor]
+        context.getBean(ConstraintValidatorRegistry).findConstraintValidator(ReloadOdd, Integer).get().is(registeredValidator)
+
+        when: 'the extractor registry of the new generation caches that there is no extractor yet, and only an extractor is registered'
+        ValueExtractorRegistry warmedExtractors = context.getBean(ValueExtractorRegistry)
+        Validator beforeExtractor = context.getBean(Validator)
+        ValidatingInterceptor interceptorBeforeExtractor = context.getBean(ValidatingInterceptor)
+        boolean noExtractorYet = warmedExtractors.findValueExtractors(ReloadBox).isEmpty()
+        def registeredExtractor = registerExtractor(context)
+
+        then: 'the registries and the validator were recreated again, and the new registry reads the extractor'
+        noExtractorYet
+        !context.getBean(ValueExtractorRegistry).is(warmedExtractors)
+        !context.getBean(Validator).is(beforeExtractor)
+        !context.getBean(ValidatingInterceptor).is(interceptorBeforeExtractor)
+        context.getBean(ValueExtractorRegistry).findValueExtractors(ReloadBox)*.valueExtractor() == [registeredExtractor]
+        context.getBean(ConstraintValidatorRegistry).findConstraintValidator(ReloadOdd, Integer).get().is(registeredValidator)
 
         and: 'the group sequences and the validators of the constraints still resolve'
-        fresh.validate(new ReloadBook("Dune", 41), ReloadOrdered)*.propertyPath*.toString() == ['title']
-        fresh.validate(new ReloadBook("Dun", 41), ReloadOrdered)*.propertyPath*.toString() == ['pages']
+        context.getBean(Validator).validate(new ReloadBook("Dune", 41), ReloadOrdered)*.propertyPath*.toString() == ['title']
+        context.getBean(Validator).validate(new ReloadBook("Dun", 41), ReloadOrdered)*.propertyPath*.toString() == ['pages']
 
         and: 'the retired ones are left as they were: nothing on their path changed'
         extractors.findValueExtractors(ReloadBox).isEmpty()
+        warmedExtractors.findValueExtractors(ReloadBox).isEmpty()
 
         cleanup:
         context.close()
@@ -174,13 +189,16 @@ class ValidationReloadSpec extends Specification {
         !context.getBean(ValidatingInterceptor).is(beforeNames)
 
         when: 'a reload retires the loader of the test classes'
+        Validator beforeRetirement = context.getBean(Validator)
+        def factoryBeforeRetirement = context.getBean(InternalConstraintValidatorFactory)
+        ValidatingInterceptor interceptorBeforeRetirement = context.getBean(ValidatingInterceptor)
         context.publishEvent(classChange([ReloadBook.classLoader] as Set, [], ReloadStrategy.RELOAD))
         Validator afterRetirement = context.getBean(Validator)
 
         then: 'the validator, the constraint validator factory and the interceptor, which cache by class, method and metadata, are replaced'
-        !afterRetirement.is(afterRedefinition)
-        !context.getBean(InternalConstraintValidatorFactory).is(factory)
-        !context.getBean(ValidatingInterceptor).is(interceptor)
+        !afterRetirement.is(beforeRetirement)
+        !context.getBean(InternalConstraintValidatorFactory).is(factoryBeforeRetirement)
+        !context.getBean(ValidatingInterceptor).is(interceptorBeforeRetirement)
 
         and: 'validation resolves everything again'
         afterRetirement.validate(new ReloadBook("Dune", 41), ReloadOrdered)*.propertyPath*.toString() == ['title']
@@ -239,6 +257,28 @@ class ValidationReloadSpec extends Specification {
         context.close()
     }
 
+    void "a class change applied in place evaluates no bean condition, so a bean whose dependency is registered afterwards is still enabled"() {
+        given:
+        ApplicationContext context = ApplicationContext.builder()
+            .properties('micronaut.dev.enabled': true)
+            .beanDependencyTrackingEnabled(true)
+            .start()
+        context.getBean(Validator)
+
+        when: 'a class that is not validated is redefined in place, which the reloader checks against the bean definitions'
+        context.publishEvent(classChange([] as Set, [new ClassChange(ValidationReloadSpec.name, ClassChange.Kind.MODIFIED)], ReloadStrategy.RELOAD))
+
+        and: 'the bean a condition waits for is registered afterwards'
+        context.registerBeanDefinition(RuntimeBeanDefinition.builder(ReloadLateDependency, (Supplier<ReloadLateDependency>) { new ReloadLateDependency() }).build())
+
+        then: 'the condition is evaluated now, with the dependency registered'
+        context.containsBean(ReloadLateBean)
+        context.getBean(ReloadLateBean) != null
+
+        cleanup:
+        context.close()
+    }
+
     void "outside development mode there is no reloader and the validation beans read the definitions once, as they always have"() {
         given:
         ApplicationContext context = ApplicationContext.run()
@@ -273,15 +313,25 @@ class ValidationReloadSpec extends Specification {
     }
 
     private static Map<String, Object> register(ApplicationContext context) {
+        def validator = registerValidator(context)
+        def extractor = registerExtractor(context)
+        return [validator: validator, extractor: extractor]
+    }
+
+    private static ConstraintValidator<ReloadOdd, Integer> registerValidator(ApplicationContext context) {
         ConstraintValidator<ReloadOdd, Integer> validator = { value, annotation, ctx -> value == null || value % 2 == 1 } as ConstraintValidator<ReloadOdd, Integer>
-        ValueExtractor<ReloadBox> extractor = { box, receiver -> receiver.value(null, box.value) } as ValueExtractor<ReloadBox>
         context.registerBeanDefinition(RuntimeBeanDefinition.builder(ConstraintValidator, (Supplier<ConstraintValidator>) { validator })
             .typeArguments(Argument.of(ReloadOdd), Argument.of(Integer))
             .build())
+        return validator
+    }
+
+    private static ValueExtractor<ReloadBox> registerExtractor(ApplicationContext context) {
+        ValueExtractor<ReloadBox> extractor = { box, receiver -> receiver.value(null, box.value) } as ValueExtractor<ReloadBox>
         context.registerBeanDefinition(RuntimeBeanDefinition.builder(ValueExtractor, (Supplier<ValueExtractor>) { extractor })
             .typeArguments(Argument.of(ReloadBox, Argument.OBJECT_ARGUMENT))
             .build())
-        return [validator: validator, extractor: extractor]
+        return extractor
     }
 
     private static ClassLoader editedLoader(String... sources) {

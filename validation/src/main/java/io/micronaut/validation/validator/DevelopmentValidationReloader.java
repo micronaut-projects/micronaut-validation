@@ -28,6 +28,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import io.micronaut.core.beans.BeanIntrospector;
 import io.micronaut.inject.BeanDefinition;
+import io.micronaut.inject.BeanDefinitionReference;
 import io.micronaut.inject.ExecutableMethod;
 import io.micronaut.inject.validation.RequiresValidation;
 import io.micronaut.validation.Validated;
@@ -45,6 +46,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.annotation.Annotation;
+import java.lang.annotation.AnnotationFormatError;
 import java.lang.reflect.AnnotatedArrayType;
 import java.lang.reflect.AnnotatedParameterizedType;
 import java.lang.reflect.AnnotatedType;
@@ -153,8 +155,35 @@ final class DevelopmentValidationReloader {
                 return true;
             }
         }
-        for (BeanDefinition<?> definition : beanContext.getAllBeanDefinitions()) {
-            if (change.affectsDefinition(definition) && validatesMethods(definition)) {
+        return affectsValidatedBean(change, beanContext);
+    }
+
+    /**
+     * Whether the change touches a bean that validates its methods. The definitions are loaded from their references,
+     * not looked up through the context: a lookup evaluates the conditions of every bean, and a condition evaluated now,
+     * such as {@code @Requires(beans = ...)} of a bean whose dependency is registered later, would be cached with the
+     * answer it has before that registration.
+     *
+     * @param change The class change
+     * @param beanContext The context
+     * @return Whether a bean the change touches validates its methods
+     */
+    private static boolean affectsValidatedBean(ClassChangeEvent change, BeanContext beanContext) {
+        for (BeanDefinitionReference<Object> reference : beanContext.getBeanDefinitionReferences()) {
+            BeanDefinition<Object> definition;
+            try {
+                if (!reference.isPresent()) {
+                    continue;
+                }
+                definition = reference.load();
+            } catch (RuntimeException | LinkageError e) {
+                // a definition that no longer loads: what it was is unknown, so it counts when the change names it
+                if (change.affects(reference.getBeanDefinitionName())) {
+                    return true;
+                }
+                continue;
+            }
+            if (definition != null && change.affectsDefinition(definition) && validatesMethods(definition)) {
                 return true;
             }
         }
@@ -162,15 +191,15 @@ final class DevelopmentValidationReloader {
     }
 
     /**
-     * Whether the class a change replaces was introspected, as the context was compiled. The introspection is looked
-     * up by the name of the class it introspects: only the introspection of that name is loaded.
+     * Whether the class a change replaces was introspected, as the context was compiled. The type is looked up by the
+     * name of the class among the generated introspections, and loaded by the reference of its introspection.
      *
      * @param className The changed class
      * @return Whether validation can have resolved something from its introspection
      */
     private static boolean wasIntrospected(String className) {
         try {
-            return !BeanIntrospector.SHARED.findIntrospections(reference -> className.equals(reference.getName())).isEmpty();
+            return BeanIntrospector.SHARED.findIntrospectedType(className).isPresent();
         } catch (RuntimeException | LinkageError e) {
             // an introspection of that name that no longer loads: the retired state is unknown, so it counts
             return true;
@@ -191,6 +220,10 @@ final class DevelopmentValidationReloader {
         } catch (ClassNotFoundException | LinkageError e) {
             // removed, or not loadable on its own: nothing validation can have resolved from the new generation
             return false;
+        } catch (RuntimeException | AnnotationFormatError e) {
+            // a loadable class whose signatures or annotations name a type that is absent, such as a method returning
+            // List<OptionalDependency>: what it validates is unknown, so it counts
+            return true;
         }
     }
 
