@@ -176,6 +176,50 @@ class Test {
         method.get().hasStereotype(VALIDATED_ANN)
     }
 
+    void "test @Valid and a constraint written before an array return type cascade to the array"() {
+        given:
+        def definition = buildBeanDefinition('test.Test','''
+package test;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotEmpty;
+import io.micronaut.context.annotation.Executable;
+
+@jakarta.inject.Singleton
+class Test {
+
+    @Executable
+    @Valid
+    public Test[] getTests() {
+        return null;
+    }
+
+    @Executable
+    @Valid
+    public Test[][] getTestMatrix() {
+        return null;
+    }
+
+    @Executable
+    public @NotEmpty String[] getNames() {
+        return null;
+    }
+
+    @Executable
+    public String[] @NotEmpty [] getNameRows() {
+        return null;
+    }
+}
+''')
+
+        expect: 'the annotation, which javac puts on the component type or a dimension, marks the array for validation'
+        ['getTests', 'getTestMatrix', 'getNames', 'getNameRows'].every { name ->
+            def method = definition.findMethod(name).get()
+            method.hasStereotype(VALIDATED_ANN)
+                && method.returnType.asArgument().annotationMetadata.hasAnnotation("io.micronaut.validation.annotation.ValidatedElement")
+        }
+    }
+
     void "test recursive generic type parameter doesn't result in StackOverflow"() {
         given:
         BeanDefinition definition = buildBeanDefinition('test.TrackedSortedSet', '''\
