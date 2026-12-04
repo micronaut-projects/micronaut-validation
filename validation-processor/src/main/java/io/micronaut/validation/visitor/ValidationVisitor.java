@@ -20,6 +20,7 @@ import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import org.jspecify.annotations.NonNull;
 import io.micronaut.core.annotation.Vetoed;
+import io.micronaut.inject.annotation.AnnotationMetadataHierarchy;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.ConstructorElement;
 import io.micronaut.inject.ast.FieldElement;
@@ -156,7 +157,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     private boolean visitElementValidationAndMarkForValidationIfNeeded(TypedElement e, boolean requireOnConstraint) {
         boolean requiresTypeValidation = visitTypedElementValidationAndMarkForValidationIfNeeded(e, requireOnConstraint);
 
-        AnnotationMetadata annotationMetadata = e instanceof ClassElement ce ? ce.getTypeAnnotationMetadata() : e.getAnnotationMetadata();
+        AnnotationMetadata annotationMetadata = e instanceof ClassElement ce ? typeAnnotationMetadata(ce) : e.getAnnotationMetadata();
         boolean requiresValidation = (requireOnConstraint && annotationMetadata.hasStereotype(ANN_CONSTRAINT))
             || annotationMetadata.hasStereotype(ANN_VALID)
             || requiresTypeValidation;
@@ -169,6 +170,26 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             }
         }
         return requiresValidation;
+    }
+
+    /**
+     * The type annotations of a type use. Each dimension of an array keeps its own type annotations, and a
+     * constraint or {@link jakarta.validation.Valid} written before an array type, as on a method returning
+     * {@code @Valid Movie[]}, annotates its component type: Bean Validation reads it as an annotation of the
+     * array, so the annotations of the component type count too.
+     *
+     * @param type The type use
+     * @return Its type annotations, with those of the component type of an array
+     */
+    private static AnnotationMetadata typeAnnotationMetadata(ClassElement type) {
+        if (!type.isArray()) {
+            return type.getTypeAnnotationMetadata();
+        }
+        ClassElement component = type;
+        while (component.isArray()) {
+            component = component.fromArray();
+        }
+        return new AnnotationMetadataHierarchy(type.getTypeAnnotationMetadata(), component.getTypeAnnotationMetadata());
     }
 
     private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, boolean requireOnConstraint) {
