@@ -204,11 +204,16 @@ class Test {
     public @NotEmpty String[] getNames() {
         return null;
     }
+
+    @Executable
+    public String[] @NotEmpty [] getNameRows() {
+        return null;
+    }
 }
 ''')
 
-        expect: 'the annotation, which javac puts on the component type, marks the array for validation'
-        ['getTests', 'getTestMatrix', 'getNames'].every { name ->
+        expect: 'the annotation, which javac puts on the component type or a dimension, marks the array for validation'
+        ['getTests', 'getTestMatrix', 'getNames', 'getNameRows'].every { name ->
             def method = definition.findMethod(name).get()
             method.hasStereotype(VALIDATED_ANN)
                 && method.returnType.asArgument().annotationMetadata.hasAnnotation("io.micronaut.validation.annotation.ValidatedElement")
