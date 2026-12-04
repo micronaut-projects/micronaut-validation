@@ -15,6 +15,8 @@ import io.micronaut.validation.validator.extractors.ValueExtractorRegistry
 import jakarta.validation.UnexpectedTypeException
 import jakarta.validation.ValidatorFactory
 import jakarta.validation.valueextraction.ValueExtractor
+import org.codehaus.groovy.control.CompilationUnit
+import org.codehaus.groovy.control.Phases
 import spock.lang.Specification
 
 import java.util.function.Supplier
@@ -257,6 +259,40 @@ class ValidationReloadSpec extends Specification {
         context.close()
     }
 
+    void "a class change applied in place whose signatures name a type the new loader cannot load recreates the validator, as what it validates is unknown"() {
+        given:
+        ApplicationContext context = ApplicationContext.builder()
+            .properties('micronaut.dev.enabled': true)
+            .beanDependencyTrackingEnabled(true)
+            .start()
+        context.getBean(Validator).validate(new ReloadBook("Dune", 41), ReloadOrdered)
+        String catalog = "${ReloadBook.package.name}.ReloadCatalog"
+        String optional = "${ReloadBook.package.name}.ReloadOptionalDependency"
+        // the new generation's class returns List<ReloadOptionalDependency>, a type absent from the loader that holds it
+        ClassLoader edited = editedLoaderWithout(optional,
+            "package ${ReloadBook.package.name}; class ReloadOptionalDependency {}",
+            "package ${ReloadBook.package.name}; class ReloadCatalog { List<ReloadOptionalDependency> dependencies() { [] } }"
+        )
+        Class<?> changed = Class.forName(catalog, false, edited)
+
+        when: 'the class loads, but the signature of its method does not resolve'
+        changed.getDeclaredMethod('dependencies').genericReturnType
+
+        then:
+        TypeNotPresentException e = thrown()
+        e.typeName() == optional
+
+        when: 'it is redefined in place'
+        Validator beforeChange = context.getBean(Validator)
+        context.publishEvent(new ClassChangeEvent(ValidationReloadSpec, [] as Set, edited, [new ClassChange(catalog, ClassChange.Kind.MODIFIED)], ReloadStrategy.RELOAD))
+
+        then: 'the validator fetched just before it is replaced'
+        !context.getBean(Validator).is(beforeChange)
+
+        cleanup:
+        context.close()
+    }
+
     void "a class change applied in place evaluates no bean condition, so a bean whose dependency is registered afterwards is still enabled"() {
         given:
         ApplicationContext context = ApplicationContext.builder()
@@ -337,6 +373,19 @@ class ValidationReloadSpec extends Specification {
     private static ClassLoader editedLoader(String... sources) {
         GroovyClassLoader loader = new GroovyClassLoader(ValidationReloadSpec.classLoader)
         sources.each { loader.parseClass(it) }
+        return loader
+    }
+
+    /**
+     * A loader of the classes compiled from the sources, except the hidden one: a class that names it loads,
+     * while a signature that names it no longer resolves.
+     */
+    private static ClassLoader editedLoaderWithout(String hidden, String... sources) {
+        CompilationUnit unit = new CompilationUnit(new GroovyClassLoader(ValidationReloadSpec.classLoader))
+        sources.eachWithIndex { String source, int i -> unit.addSource("Edited${i}.groovy", source) }
+        unit.compile(Phases.CLASS_GENERATION)
+        GroovyClassLoader loader = new GroovyClassLoader(ValidationReloadSpec.classLoader)
+        unit.classes.findAll { it.name != hidden }.each { loader.defineClass(it.name, it.bytes) }
         return loader
     }
 
