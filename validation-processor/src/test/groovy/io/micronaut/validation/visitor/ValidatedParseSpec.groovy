@@ -220,6 +220,73 @@ class Test {
         }
     }
 
+    void "test the processor marks the array components validated as elements, not a component javac copied a declaration annotation to"() {
+        given:
+        def definition = buildBeanDefinition('test.Test','''
+package test;
+
+import java.util.List;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+import io.micronaut.context.annotation.Executable;
+
+@jakarta.inject.Singleton
+class Test {
+
+    @Executable
+    public @NotEmpty String[] getNames() {
+        return null;
+    }
+
+    @Executable
+    public String[][] @NotEmpty [] getPlaneRows() {
+        return null;
+    }
+
+    @Executable
+    public @NotEmpty String[] @NotEmpty [] getNameRows() {
+        return null;
+    }
+
+    @Executable
+    public List<@Size(min = 2) String @Size(min = 1) []> getSizedNames() {
+        return null;
+    }
+
+    @Executable
+    public void setNames(@NotEmpty String[] names, String[][] @NotEmpty [] planeRows) {
+    }
+}
+''')
+        def validated = { argument -> argument?.annotationMetadata?.hasAnnotation("io.micronaut.validation.annotation.ValidatedElement") }
+        def names = definition.findMethod('getNames').get().returnType.asArgument()
+        def planeRows = definition.findMethod('getPlaneRows').get().returnType.asArgument()
+        def nameRows = definition.findMethod('getNameRows').get().returnType.asArgument()
+        def sizedNames = definition.findMethod('getSizedNames').get().returnType.asArgument().typeParameters[0]
+        def parameters = definition.findMethod('setNames', String[], String[][][]).get().arguments
+
+        expect: 'the copy of the declaration annotation on String is not marked'
+        validated(names)
+        !validated(names.componentType())
+
+        and: 'the dimension without annotations is marked down to the constrained one'
+        validated(planeRows.componentType())
+        validated(planeRows.componentType().componentType())
+        !validated(planeRows.componentType().componentType().componentType())
+
+        and:
+        validated(nameRows.componentType())
+        !validated(nameRows.componentType().componentType())
+
+        and: 'nothing is copied to a type argument'
+        validated(sizedNames.componentType())
+
+        and:
+        !validated(parameters[0].componentType())
+        validated(parameters[1].componentType())
+        validated(parameters[1].componentType().componentType())
+    }
+
     void "test recursive generic type parameter doesn't result in StackOverflow"() {
         given:
         BeanDefinition definition = buildBeanDefinition('test.TrackedSortedSet', '''\

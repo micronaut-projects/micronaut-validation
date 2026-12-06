@@ -1195,7 +1195,7 @@ public class DefaultValidator implements
                                           E containerValue,
                                           List<DefaultConstraintDescriptor<Annotation>> constraints,
                                           boolean canCascade) {
-        Argument<Object> constrainedComponent = constrainedComponent(containerArgument, annotationMetadata);
+        Argument<Object> constrainedComponent = constrainedComponent(containerArgument);
         if (!isValidated(containerArgument) && constrainedComponent == null) {
             return false;
         }
@@ -1385,47 +1385,22 @@ public class DefaultValidator implements
     }
 
     /**
-     * The component of an array, when it was written with a constraint or {@link Valid} of its own, as the
-     * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}. javac also puts an annotation written in the
-     * declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, on the innermost component type:
-     * Bean Validation applies that one to the array, so on a component that is not an array itself an annotation
-     * the array has as well does not count.
+     * The component of an array that is validated as its elements: the processor marks a component written with a
+     * constraint or {@link Valid} of its own, as the {@code String @NotEmpty []} of {@code String[] @NotEmpty []},
+     * and the dimensions between it and the array. It does not mark the innermost component type for an annotation
+     * javac copied to it from the declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, which
+     * Bean Validation applies to the array.
      *
      * @param containerArgument The argument
-     * @param annotationMetadata The metadata the constraints of the array are read from, its declaration's included
-     * @return The constrained component, or {@code null}
+     * @return The validated component, or {@code null}
      */
     @SuppressWarnings("unchecked")
-    private static @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument, AnnotationMetadata annotationMetadata) {
+    private @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument) {
         if (!containerArgument.isArray()) {
             return null;
         }
         Argument<?> componentType = containerArgument.componentType();
-        if (componentType == null) {
-            return null;
-        }
-        AnnotationMetadata metadata = componentType.getAnnotationMetadata();
-        if (componentType.isArray()) {
-            // an inner dimension, which a declaration annotation never reaches
-            return metadata.hasStereotype(Constraint.class) || metadata.hasAnnotation(Valid.class) ? (Argument<Object>) componentType : null;
-        }
-        AnnotationMetadata arrayMetadata = containerArgument.getAnnotationMetadata();
-        if (metadata.hasAnnotation(Valid.class) && !arrayMetadata.hasAnnotation(Valid.class) && !annotationMetadata.hasAnnotation(Valid.class)) {
-            return (Argument<Object>) componentType;
-        }
-        List<String> componentConstraints = metadata.getAnnotationNamesByStereotype(Constraint.class);
-        if (componentConstraints.isEmpty()) {
-            return null;
-        }
-        // read the same way on both sides: a constraint is stored in its repeatable container
-        List<String> arrayConstraints = arrayMetadata.getAnnotationNamesByStereotype(Constraint.class);
-        List<String> declaredConstraints = annotationMetadata.getAnnotationNamesByStereotype(Constraint.class);
-        for (String constraint : componentConstraints) {
-            if (!arrayConstraints.contains(constraint) && !declaredConstraints.contains(constraint)) {
-                return (Argument<Object>) componentType;
-            }
-        }
-        return null;
+        return componentType != null && isValidated(componentType) ? (Argument<Object>) componentType : null;
     }
 
     private <E> boolean isValidated(Argument<E> containerArgument) {

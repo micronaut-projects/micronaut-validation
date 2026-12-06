@@ -115,7 +115,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         boolean requireOnConstraint = isAbstract || !isPrivate;
 
         boolean parametersRequireValidation = parametersRequireValidation(element, requireOnConstraint);
-        boolean returnTypeRequiresValidation = visitElementValidationAndMarkForValidationIfNeeded(element.getReturnType(), requireOnConstraint);
+        boolean returnTypeRequiresValidation = visitElementValidationAndMarkForValidationIfNeeded(element.getReturnType(), element.getMethodAnnotationMetadata(), requireOnConstraint);
         boolean methodAnnotatedForValidation = returnTypeRequiresValidation(element, true);
         if (parametersRequireValidation || returnTypeRequiresValidation || methodAnnotatedForValidation) {
             if (isPrivate) {
@@ -135,7 +135,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         if (!visited.add(element)) {
             return;
         }
-        if (visitElementValidationAndMarkForValidationIfNeeded(element, true)) {
+        if (visitElementValidationAndMarkForValidationIfNeeded(element, element.getAnnotationMetadata(), true)) {
             element.annotate(RequiresValidation.class);
             classElement.annotate(RequiresValidation.class);
         }
@@ -145,7 +145,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         boolean requiredValidation = false;
         for (ParameterElement parameter : element.getParameters()) {
             // Make sure `visitElementValidationAndMarkForValidationIfNeeded` is invoked for all parameters to mark it of cascading
-            boolean requiresValidationForParameter = visitElementValidationAndMarkForValidationIfNeeded(parameter, requireOnConstraint);
+            boolean requiresValidationForParameter = visitElementValidationAndMarkForValidationIfNeeded(parameter, parameter.getAnnotationMetadata(), requireOnConstraint);
             requiredValidation |= requiresValidationForParameter;
         }
         return requiredValidation;
@@ -157,9 +157,28 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     }
 
     private boolean visitElementValidationAndMarkForValidationIfNeeded(TypedElement e, boolean requireOnConstraint) {
-        boolean requiresTypeValidation = visitTypedElementValidationAndMarkForValidationIfNeeded(e, requireOnConstraint);
+        // a type argument or a constructor's type, which no declaration annotation is copied to
+        return visitElementValidationAndMarkForValidationIfNeeded(e, AnnotationMetadata.EMPTY_METADATA, requireOnConstraint);
+    }
 
-        AnnotationMetadata annotationMetadata = e instanceof ClassElement ce ? typeAnnotationMetadata(ce) : e.getAnnotationMetadata();
+    /**
+     * Visits an element.
+     *
+     * @param e The element
+     * @param declaration The annotations of the declaration the element is the type of, a method's for its return type
+     * @param requireOnConstraint Whether a constraint requires validation
+     * @return Whether the element requires validation
+     */
+    private boolean visitElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {
+        boolean requiresTypeValidation = visitTypedElementValidationAndMarkForValidationIfNeeded(e, declaration, requireOnConstraint);
+
+        AnnotationMetadata annotationMetadata;
+        if (e instanceof ClassElement ce) {
+            annotationMetadata = typeAnnotationMetadata(ce);
+            markConstrainedComponents(ce, declaration, requireOnConstraint);
+        } else {
+            annotationMetadata = e.getAnnotationMetadata();
+        }
         boolean requiresValidation = (requireOnConstraint && annotationMetadata.hasStereotype(ANN_CONSTRAINT))
             || annotationMetadata.hasStereotype(ANN_VALID)
             || requiresTypeValidation;
@@ -197,7 +216,56 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         return new AnnotationMetadataHierarchy(dimensions.toArray(AnnotationMetadata[]::new));
     }
 
-    private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, boolean requireOnConstraint) {
+    /**
+     * Marks the component types of an array that are validated as elements: those written with a constraint or
+     * {@link jakarta.validation.Valid} of their own, as the {@code String @NotEmpty []} of
+     * {@code String[] @NotEmpty []}, and the dimensions between them and the array, as the {@code String[]} of
+     * {@code String[][] @NotEmpty []}, through which validation reaches them.
+     * <p>
+     * javac copies an annotation written before the type of a declaration, the {@code @NotEmpty} of
+     * {@code @NotEmpty String[] names()}, to the innermost component type, never to a dimension. Bean Validation
+     * applies that one to the array, so on the innermost component type an annotation of the declaration is
+     * not one of its own. In a type argument nothing is copied, so in {@code List<@Size(min = 2) String @Size(min = 1) []>}
+     * the component's constraint is its own.
+     *
+     * @param type The type use
+     * @param declaration The annotations of the declaration the type is the type of
+     * @param requireOnConstraint Whether a constraint requires validation
+     */
+    private static void markConstrainedComponents(ClassElement type, AnnotationMetadata declaration, boolean requireOnConstraint) {
+        if (!type.isArray()) {
+            return;
+        }
+        List<ClassElement> components = new ArrayList<>();
+        int validated = 0;
+        ClassElement component = type;
+        while (component.isArray()) {
+            component = component.fromArray();
+            components.add(component);
+            AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
+            List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+            if (requireOnConstraint) {
+                own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+            }
+            if (!component.isArray()) {
+                // a repeated constraint is read in its container on both sides
+                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
+                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+            }
+            if (!own.isEmpty()) {
+                validated = components.size();
+            }
+        }
+        for (ClassElement validatedComponent : components.subList(0, validated)) {
+            try {
+                validatedComponent.annotate(ANN_CASCADE);
+            } catch (IllegalStateException ex) {
+                // workaround Groovy bug
+            }
+        }
+    }
+
+    private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {
         boolean requires = false;
         ClassElement genericType = e.getGenericType();
         for (ClassElement typeArgument : genericType.getTypeArguments().values()) {
@@ -206,7 +274,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             requires |= requiresForType;
         }
         if (!genericType.equals(e)) {
-            requires |= visitElementValidationAndMarkForValidationIfNeeded(genericType, requireOnConstraint);
+            requires |= visitElementValidationAndMarkForValidationIfNeeded(genericType, declaration, requireOnConstraint);
         }
         return requires;
     }
