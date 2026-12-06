@@ -46,6 +46,15 @@ class ValidationReloadTest {
         }
         """;
 
+    private static final String ORDERED = """
+        package example;
+
+        @io.micronaut.core.annotation.Introspected
+        @jakarta.validation.GroupSequence({%s})
+        public interface Ordered {
+        }
+        """;
+
     @TempDir
     Path project;
 
@@ -58,15 +67,8 @@ class ValidationReloadTest {
                 public interface Checks {
                 }
                 """);
-            // a group sequence, which validation resolves once per group class and keeps
-            harness.source("example.Ordered", """
-                package example;
-
-                @io.micronaut.core.annotation.Introspected
-                @jakarta.validation.GroupSequence({jakarta.validation.groups.Default.class, example.Checks.class})
-                public interface Ordered {
-                }
-                """);
+            // a group sequence, which a validator resolves once per group class and keeps
+            harness.source("example.Ordered", ORDERED.formatted("jakarta.validation.groups.Default.class, example.Checks.class"));
             harness.source("example.Even", """
                 package example;
 
@@ -109,7 +111,14 @@ class ValidationReloadTest {
             assertEquals(List.of("age"), violations(harness.context(), "Bob", 41));
             ReloadTck.assertFollowsReload(harness, ValidationReloadTest::evenValidator);
 
-            // the group sequences are kept on the group classes, not in a static map
+            // the sequence, which the validations above resolved, runs the checks first
+            harness.source("example.Ordered", ORDERED.formatted("example.Checks.class, jakarta.validation.groups.Default.class"));
+            harness.reload();
+
+            assertEquals(List.of("age"), violations(harness.context(), "Alice", 41));
+            assertEquals(List.of("name"), violations(harness.context(), "Alice", 42));
+
+            // the group sequences are kept on the group classes, for each validator, not in a static map
             ReloadTck.assertRetiredGenerationsCollected(harness);
         }
     }

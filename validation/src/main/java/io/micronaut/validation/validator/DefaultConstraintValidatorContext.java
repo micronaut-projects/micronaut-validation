@@ -57,18 +57,6 @@ import java.util.stream.Collectors;
 @Internal
 public final class DefaultConstraintValidatorContext<R> implements ConstraintValidatorContext {
 
-    /**
-     * The group sequence of each group, kept on the group class itself: a map keyed by class would keep
-     * every group, and its classloader, reachable for the life of the process, which pins a retired
-     * generation in development mode. The sequence is resolved on first use, with the introspector of the
-     * validator that asks.
-     */
-    private static final ClassValue<AtomicReference<List<Class<?>>>> GROUP_SEQUENCES = new ClassValue<>() {
-        @Override
-        protected AtomicReference<List<Class<?>>> computeValue(Class<?> type) {
-            return new AtomicReference<>();
-        }
-    };
     private static final List<Class<?>> DEFAULT_GROUPS = Collections.singletonList(Default.class);
 
     boolean disableDefaultConstraintViolation;
@@ -313,7 +301,7 @@ public final class DefaultConstraintValidatorContext<R> implements ConstraintVal
         if (!processedGroups.add(group)) {
             throw new GroupDefinitionException("Cyclical group: " + group);
         }
-        AtomicReference<List<Class<?>>> resolved = GROUP_SEQUENCES.get(group);
+        AtomicReference<List<Class<?>>> resolved = ctx.defaultValidator.groupSequences.get(group);
         List<Class<?>> groupSequence = resolved.get();
         if (groupSequence == null) {
             groupSequence = ctx.defaultValidator.getBeanIntrospector().findIntrospection(group).stream()

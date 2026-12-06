@@ -92,6 +92,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -124,6 +125,19 @@ public class DefaultValidator implements
 
     final MessageInterpolator messageInterpolator;
     final ConcurrentMap<BeanIntrospection<?>, List<DefaultConstraintValidatorContext.ValidationGroup>> findGroupSequencesCache = new CopyOnWriteMap<>(16 * 1024);
+    /**
+     * The group sequence of each group, kept on the group class itself: a map keyed by class would keep
+     * every group, and its classloader, reachable for the life of the process, which pins a retired
+     * generation in development mode. The sequence is resolved on first use with this validator's
+     * introspector, and held for this validator only, so that a validator recreated on a reload resolves
+     * it again.
+     */
+    final ClassValue<AtomicReference<List<Class<?>>>> groupSequences = new ClassValue<>() {
+        @Override
+        protected AtomicReference<List<Class<?>>> computeValue(Class<?> type) {
+            return new AtomicReference<>();
+        }
+    };
 
     private final ConstraintValidatorRegistry constraintValidatorRegistry;
     private final ClockProvider clockProvider;

@@ -174,6 +174,19 @@ class ValidationReloadSpec extends Specification {
         then:
         !afterRedefinition.is(validator)
 
+        when: 'a group whose sequence was resolved is redefined in place, its class the same'
+        Validator beforeGroup = context.getBean(Validator)
+        beforeGroup.validate(new ReloadBook("Dune", 41), ReloadOrdered)
+        context.publishEvent(classChange([] as Set, [new ClassChange(ReloadOrdered.name, ClassChange.Kind.MODIFIED)], ReloadStrategy.RELOAD))
+        Validator afterGroup = context.getBean(Validator)
+
+        then: 'the new validator resolves the sequence again, rather than read the one the old validator resolved for the class'
+        !afterGroup.is(beforeGroup)
+        beforeGroup.@groupSequences.get(ReloadOrdered).get() == [jakarta.validation.groups.Default, ReloadChecks]
+        afterGroup.@groupSequences.get(ReloadOrdered).get() == null
+        afterGroup.validate(new ReloadBook("Dun", 41), ReloadOrdered)*.propertyPath*.toString() == ['pages']
+        afterGroup.@groupSequences.get(ReloadOrdered).get() == [jakarta.validation.groups.Default, ReloadChecks]
+
         when: 'a bean that validates its methods is redefined in place'
         ValidatingInterceptor beforeService = context.getBean(ValidatingInterceptor)
         context.getBean(ReloadService).name()
