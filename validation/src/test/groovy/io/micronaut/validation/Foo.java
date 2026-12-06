@@ -21,6 +21,7 @@ import jakarta.inject.Singleton;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotNull;
 import java.util.Collections;
 import java.util.List;
@@ -67,6 +68,14 @@ public class Foo {
 
     public @NotEmpty String[] validateNonEmptyArray(String... names) {
         return names;
+    }
+
+    public @NotEmpty String[] @NotEmpty [] validateNonEmptyRows(String[]... rows) {
+        return rows;
+    }
+
+    public List<@Positive int[]> validatePositiveInts(int... values) {
+        return Collections.singletonList(values);
     }
 }
 

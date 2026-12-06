@@ -80,6 +80,7 @@ import reactor.core.publisher.Mono;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -112,6 +113,12 @@ public class DefaultValidator implements
         int i = 0;
         for (Object item : originalValue) {
             receiver.indexedValue("<array element>", i++, item);
+        }
+    };
+    private static final ValueExtractor<Object> ARRAY_COMPONENT_EXTRACTOR = (array, receiver) -> {
+        // any array, of a primitive type too
+        for (int i = 0, length = Array.getLength(array); i < length; i++) {
+            receiver.indexedValue("<array element>", i, Array.get(array, i));
         }
     };
 
@@ -1209,8 +1216,13 @@ public class DefaultValidator implements
 
         List<ValueExtractorDefinition<E>> valueExtractorDefinitions = valueExtractorRegistry.findValueExtractors(containerArgument.getType());
         if (valueExtractorDefinitions.isEmpty()) {
-            if ((isLegacyValid || constrainedComponent != null) && Object[].class.isAssignableFrom(containerArgument.getType())) {
-                // Provide a custom legacy value extractor for an array, or for the constrained component of one
+            if (constrainedComponent != null) {
+                // The elements of an array whose component carries a constraint of its own
+                valueExtractorDefinitions = List.of(
+                    (ValueExtractorDefinition<E>) new ValueExtractorDefinition<>((Class<Object>) containerArgument.getType(), Object.class, null, false, ARRAY_COMPONENT_EXTRACTOR)
+                );
+            } else if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
+                // Provide a custom legacy value extractor for an array
                 containerArgument = (Argument<E>) Argument.of(Object[].class, containerArgument.getAnnotationMetadata());
                 valueExtractorDefinitions = List.of(
                     (ValueExtractorDefinition<E>) new ValueExtractorDefinition<>(Object[].class, Object.class, null, false, LEGACY_ARRAY_EXTRACTOR)
@@ -1375,8 +1387,9 @@ public class DefaultValidator implements
     /**
      * The component of an array, when it was written with a constraint or {@link Valid} of its own, as the
      * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}. javac also puts an annotation written in the
-     * declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, on the component type: Bean
-     * Validation applies that one to the array, so an annotation the array has as well does not count.
+     * declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, on the innermost component type:
+     * Bean Validation applies that one to the array, so on a component that is not an array itself an annotation
+     * the array has as well does not count.
      *
      * @param containerArgument The argument
      * @param annotationMetadata The metadata the constraints of the array are read from, its declaration's included
@@ -1392,6 +1405,10 @@ public class DefaultValidator implements
             return null;
         }
         AnnotationMetadata metadata = componentType.getAnnotationMetadata();
+        if (componentType.isArray()) {
+            // an inner dimension, which a declaration annotation never reaches
+            return metadata.hasStereotype(Constraint.class) || metadata.hasAnnotation(Valid.class) ? (Argument<Object>) componentType : null;
+        }
         AnnotationMetadata arrayMetadata = containerArgument.getAnnotationMetadata();
         if (metadata.hasAnnotation(Valid.class) && !arrayMetadata.hasAnnotation(Valid.class) && !annotationMetadata.hasAnnotation(Valid.class)) {
             return (Argument<Object>) componentType;
