@@ -80,6 +80,7 @@ import reactor.core.publisher.Mono;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -112,6 +113,12 @@ public class DefaultValidator implements
         int i = 0;
         for (Object item : originalValue) {
             receiver.indexedValue("<array element>", i++, item);
+        }
+    };
+    private static final ValueExtractor<Object> ARRAY_COMPONENT_EXTRACTOR = (array, receiver) -> {
+        // any array, of a primitive type too
+        for (int i = 0, length = Array.getLength(array); i < length; i++) {
+            receiver.indexedValue("<array element>", i, Array.get(array, i));
         }
     };
 
@@ -1188,7 +1195,8 @@ public class DefaultValidator implements
                                           E containerValue,
                                           List<DefaultConstraintDescriptor<Annotation>> constraints,
                                           boolean canCascade) {
-        if (!isValidated(containerArgument)) {
+        Argument<Object> constrainedComponent = constrainedComponent(containerArgument, annotationMetadata);
+        if (!isValidated(containerArgument) && constrainedComponent == null) {
             return false;
         }
 
@@ -1208,7 +1216,12 @@ public class DefaultValidator implements
 
         List<ValueExtractorDefinition<E>> valueExtractorDefinitions = valueExtractorRegistry.findValueExtractors(containerArgument.getType());
         if (valueExtractorDefinitions.isEmpty()) {
-            if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
+            if (constrainedComponent != null) {
+                // The elements of an array whose component carries a constraint of its own
+                valueExtractorDefinitions = List.of(
+                    (ValueExtractorDefinition<E>) new ValueExtractorDefinition<>((Class<Object>) containerArgument.getType(), Object.class, null, false, ARRAY_COMPONENT_EXTRACTOR)
+                );
+            } else if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
                 // Provide a custom legacy value extractor for an array
                 containerArgument = (Argument<E>) Argument.of(Object[].class, containerArgument.getAnnotationMetadata());
                 valueExtractorDefinitions = List.of(
@@ -1279,13 +1292,16 @@ public class DefaultValidator implements
             Integer typeArgumentIndex = valueExtractorDefinition.typeArgumentIndex();
             Argument<Object> containerValueArgument;
             Argument[] typeParameters = containerArgument.getTypeParameters();
-            if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
+            if (constrainedComponent != null) {
+                containerValueArgument = constrainedComponent;
+                typeArgumentIndex = null;
+            } else if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
                 containerValueArgument = typeParameters[typeArgumentIndex];
             } else {
                 containerValueArgument = Argument.of(valueExtractorDefinition.valueType());
                 typeArgumentIndex = null;
             }
-            if (!isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
+            if (constrainedComponent == null && !isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
                 continue;
             }
 
@@ -1366,6 +1382,50 @@ public class DefaultValidator implements
         }
 
         return true;
+    }
+
+    /**
+     * The component of an array, when it was written with a constraint or {@link Valid} of its own, as the
+     * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}. javac also puts an annotation written in the
+     * declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, on the innermost component type:
+     * Bean Validation applies that one to the array, so on a component that is not an array itself an annotation
+     * the array has as well does not count.
+     *
+     * @param containerArgument The argument
+     * @param annotationMetadata The metadata the constraints of the array are read from, its declaration's included
+     * @return The constrained component, or {@code null}
+     */
+    @SuppressWarnings("unchecked")
+    private static @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument, AnnotationMetadata annotationMetadata) {
+        if (!containerArgument.isArray()) {
+            return null;
+        }
+        Argument<?> componentType = containerArgument.componentType();
+        if (componentType == null) {
+            return null;
+        }
+        AnnotationMetadata metadata = componentType.getAnnotationMetadata();
+        if (componentType.isArray()) {
+            // an inner dimension, which a declaration annotation never reaches
+            return metadata.hasStereotype(Constraint.class) || metadata.hasAnnotation(Valid.class) ? (Argument<Object>) componentType : null;
+        }
+        AnnotationMetadata arrayMetadata = containerArgument.getAnnotationMetadata();
+        if (metadata.hasAnnotation(Valid.class) && !arrayMetadata.hasAnnotation(Valid.class) && !annotationMetadata.hasAnnotation(Valid.class)) {
+            return (Argument<Object>) componentType;
+        }
+        List<String> componentConstraints = metadata.getAnnotationNamesByStereotype(Constraint.class);
+        if (componentConstraints.isEmpty()) {
+            return null;
+        }
+        // read the same way on both sides: a constraint is stored in its repeatable container
+        List<String> arrayConstraints = arrayMetadata.getAnnotationNamesByStereotype(Constraint.class);
+        List<String> declaredConstraints = annotationMetadata.getAnnotationNamesByStereotype(Constraint.class);
+        for (String constraint : componentConstraints) {
+            if (!arrayConstraints.contains(constraint) && !declaredConstraints.contains(constraint)) {
+                return (Argument<Object>) componentType;
+            }
+        }
+        return null;
     }
 
     private <E> boolean isValidated(Argument<E> containerArgument) {
