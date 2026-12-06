@@ -1188,7 +1188,8 @@ public class DefaultValidator implements
                                           E containerValue,
                                           List<DefaultConstraintDescriptor<Annotation>> constraints,
                                           boolean canCascade) {
-        if (!isValidated(containerArgument)) {
+        Argument<Object> constrainedComponent = constrainedComponent(containerArgument);
+        if (!isValidated(containerArgument) && constrainedComponent == null) {
             return false;
         }
 
@@ -1208,8 +1209,8 @@ public class DefaultValidator implements
 
         List<ValueExtractorDefinition<E>> valueExtractorDefinitions = valueExtractorRegistry.findValueExtractors(containerArgument.getType());
         if (valueExtractorDefinitions.isEmpty()) {
-            if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
-                // Provide a custom legacy value extractor for an array
+            if ((isLegacyValid || constrainedComponent != null) && Object[].class.isAssignableFrom(containerArgument.getType())) {
+                // Provide a custom legacy value extractor for an array, or for the constrained component of one
                 containerArgument = (Argument<E>) Argument.of(Object[].class, containerArgument.getAnnotationMetadata());
                 valueExtractorDefinitions = List.of(
                     (ValueExtractorDefinition<E>) new ValueExtractorDefinition<>(Object[].class, Object.class, null, false, LEGACY_ARRAY_EXTRACTOR)
@@ -1279,13 +1280,16 @@ public class DefaultValidator implements
             Integer typeArgumentIndex = valueExtractorDefinition.typeArgumentIndex();
             Argument<Object> containerValueArgument;
             Argument[] typeParameters = containerArgument.getTypeParameters();
-            if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
+            if (constrainedComponent != null) {
+                containerValueArgument = constrainedComponent;
+                typeArgumentIndex = null;
+            } else if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
                 containerValueArgument = typeParameters[typeArgumentIndex];
             } else {
                 containerValueArgument = Argument.of(valueExtractorDefinition.valueType());
                 typeArgumentIndex = null;
             }
-            if (!isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
+            if (constrainedComponent == null && !isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
                 continue;
             }
 
@@ -1366,6 +1370,26 @@ public class DefaultValidator implements
         }
 
         return true;
+    }
+
+    /**
+     * The component of an array, when it was written with a constraint or {@link Valid} of its own, as the
+     * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}.
+     *
+     * @param containerArgument The argument
+     * @return The constrained component, or {@code null}
+     */
+    @SuppressWarnings("unchecked")
+    private static @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument) {
+        if (!containerArgument.isArray()) {
+            return null;
+        }
+        Argument<?> componentType = containerArgument.componentType();
+        if (componentType == null) {
+            return null;
+        }
+        AnnotationMetadata metadata = componentType.getAnnotationMetadata();
+        return metadata.hasStereotype(Constraint.class) || metadata.hasStereotype(Valid.class) ? (Argument<Object>) componentType : null;
     }
 
     private <E> boolean isValidated(Argument<E> containerArgument) {

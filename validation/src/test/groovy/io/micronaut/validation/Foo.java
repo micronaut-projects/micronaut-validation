@@ -20,6 +20,7 @@ import jakarta.inject.Singleton;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import java.util.Collections;
 import java.util.List;
@@ -58,6 +59,10 @@ public class Foo {
 
     public Map<String, @Valid Bar> validateMap() {
         return Collections.singletonMap("barObj", new Bar());
+    }
+
+    public String[] @NotEmpty [] validateArrayRows() {
+        return new String[][] {new String[] {"row"}, new String[0]};
     }
 }
 

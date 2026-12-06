@@ -167,6 +167,22 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test validate the constraint of an inner array dimension of a return value"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'the second row of String[] @NotEmpty [] is empty'
+        foo.validateArrayRows()
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateArrayRows.<return value>[1]<array element>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test validate map return value with cascading"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
