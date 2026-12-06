@@ -183,6 +183,25 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test a constraint written before an array return type applies to the array, not to its elements"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'an array holding an empty string is not empty'
+        foo.validateNonEmptyArray("") == [""] as String[]
+
+        when:
+        foo.validateNonEmptyArray()
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyArray.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test validate map return value with cascading"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

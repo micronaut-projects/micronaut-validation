@@ -64,6 +64,10 @@ public class Foo {
     public String[] @NotEmpty [] validateArrayRows() {
         return new String[][] {new String[] {"row"}, new String[0]};
     }
+
+    public @NotEmpty String[] validateNonEmptyArray(String... names) {
+        return names;
+    }
 }
 
 @Introspected

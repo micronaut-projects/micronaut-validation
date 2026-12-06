@@ -1188,7 +1188,7 @@ public class DefaultValidator implements
                                           E containerValue,
                                           List<DefaultConstraintDescriptor<Annotation>> constraints,
                                           boolean canCascade) {
-        Argument<Object> constrainedComponent = constrainedComponent(containerArgument);
+        Argument<Object> constrainedComponent = constrainedComponent(containerArgument, annotationMetadata);
         if (!isValidated(containerArgument) && constrainedComponent == null) {
             return false;
         }
@@ -1374,13 +1374,16 @@ public class DefaultValidator implements
 
     /**
      * The component of an array, when it was written with a constraint or {@link Valid} of its own, as the
-     * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}.
+     * {@code String @NotEmpty []} of {@code String[] @NotEmpty []}. javac also puts an annotation written in the
+     * declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, on the component type: Bean
+     * Validation applies that one to the array, so an annotation the array has as well does not count.
      *
      * @param containerArgument The argument
+     * @param annotationMetadata The metadata the constraints of the array are read from, its declaration's included
      * @return The constrained component, or {@code null}
      */
     @SuppressWarnings("unchecked")
-    private static @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument) {
+    private static @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument, AnnotationMetadata annotationMetadata) {
         if (!containerArgument.isArray()) {
             return null;
         }
@@ -1389,7 +1392,23 @@ public class DefaultValidator implements
             return null;
         }
         AnnotationMetadata metadata = componentType.getAnnotationMetadata();
-        return metadata.hasStereotype(Constraint.class) || metadata.hasStereotype(Valid.class) ? (Argument<Object>) componentType : null;
+        AnnotationMetadata arrayMetadata = containerArgument.getAnnotationMetadata();
+        if (metadata.hasAnnotation(Valid.class) && !arrayMetadata.hasAnnotation(Valid.class) && !annotationMetadata.hasAnnotation(Valid.class)) {
+            return (Argument<Object>) componentType;
+        }
+        List<String> componentConstraints = metadata.getAnnotationNamesByStereotype(Constraint.class);
+        if (componentConstraints.isEmpty()) {
+            return null;
+        }
+        // read the same way on both sides: a constraint is stored in its repeatable container
+        List<String> arrayConstraints = arrayMetadata.getAnnotationNamesByStereotype(Constraint.class);
+        List<String> declaredConstraints = annotationMetadata.getAnnotationNamesByStereotype(Constraint.class);
+        for (String constraint : componentConstraints) {
+            if (!arrayConstraints.contains(constraint) && !declaredConstraints.contains(constraint)) {
+                return (Argument<Object>) componentType;
+            }
+        }
+        return null;
     }
 
     private <E> boolean isValidated(Argument<E> containerArgument) {
