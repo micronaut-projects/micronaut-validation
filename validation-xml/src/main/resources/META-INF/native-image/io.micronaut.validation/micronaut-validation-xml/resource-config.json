@@ -1,0 +1,14 @@
+{
+  "resources": {
+    "includes": [
+      { "pattern": "\\QMETA-INF/validation.xml\\E" },
+      { "pattern": "\\Qvalidation-configuration-\\E.*\\Q.xsd\\E" },
+      { "pattern": "\\Qvalidation-mapping-\\E.*\\Q.xsd\\E" }
+    ]
+  },
+  "bundles": [
+    { "name": "com.sun.org.apache.xerces.internal.impl.xpath.regex.message" },
+    { "name": "com.sun.org.apache.xerces.internal.impl.msg.XMLSchemaMessages" },
+    { "name": "com.sun.org.apache.xerces.internal.impl.msg.XMLMessages" }
+  ]
+}

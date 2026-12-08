@@ -1,0 +1,20 @@
+<!DOCTYPE suite SYSTEM "http://testng.org/testng-1.0.dtd" >
+
+<suite name="Jakarta-Bean-Validation-TCK Spec" verbose="1">
+    <test name="Jakarta-Bean-Validation-TCK Spec">
+        <packages>
+            <package name="org.hibernate.beanvalidation.tck.tests.*"/>
+        </packages>
+        <classes>
+            <!--
+                The priority test needs CDI interceptors around the validation interceptor: Micronaut does not run
+                jakarta.interceptor interceptors, so the test cannot pass, and the harness does not fake it.
+            -->
+            <class name="org.hibernate.beanvalidation.tck.tests.integration.cdi.executable.priority.ValidationInterceptorPriorityTest">
+                <methods>
+                    <exclude name="testValidationInterceptorHasPriority4800"/>
+                </methods>
+            </class>
+        </classes>
+    </test>
+</suite>

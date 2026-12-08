@@ -20,6 +20,11 @@ dependencyResolutionManagement {
 rootProject.name = 'validation-parent'
 
 include 'validation'
+include 'validation-reflection'
+include 'validation-bootstrap'
+include 'validation-xml'
+include 'validation-jakarta'
+include 'validation-el'
 include 'validation-bom'
 include 'validation-processor'
 include 'test-suite'
@@ -28,6 +33,8 @@ include 'test-suite-kotlin'
 include 'test-suite-python'
 
 include 'tests:jakarta-validation-tck'
+include 'tests:validation-differential'
+include 'tests:validation-fuzzer'
 
 micronautBuild {
     useStandardizedProjectNames.set(true)
@@ -36,4 +43,3 @@ micronautBuild {
     importMicronautCatalog("micronaut-rxjava3")
     importMicronautCatalog("micronaut-kotlin")
 }
-
