@@ -1,0 +1,98 @@
+Most applications only need the default module:
+
+dependency:micronaut-validation[groupId="io.micronaut.validation"]
+
+It validates with the metadata Micronaut generates at compile time (bean introspections and executable methods). It does not use reflection, read XML or depend on Jakarta EL, which keeps it small and GraalVM-friendly.
+
+If you need full Jakarta Validation behavior, add the compliance module instead:
+
+dependency:micronaut-validation-jakarta[groupId="io.micronaut.validation"]
+
+This is the module to use when you bootstrap the validator through `jakarta.validation.Validation`, configure it with `META-INF/validation.xml` or constraint mapping XML files, need Jakarta EL in messages, or validate classes that Micronaut did not process at compile time.
+
+== Modules
+
+`micronaut-validation-jakarta` is an aggregate. You can also add only the parts you need:
+
+[cols="1,3"]
+|===
+|Module |What it adds
+
+|`micronaut-validation`
+|The default validator. Uses generated metadata only.
+
+|`micronaut-validation-reflection`
+|Reflection for what the annotation processors never saw: classes without a generated introspection, constraints whose composition is not in the metadata, and methods or constructors passed to the Jakarta API as `java.lang.reflect.Method` or `Constructor`. Set the system property `micronaut.validation.reflection.enabled=false` to switch it off.
+
+|`micronaut-validation-bootstrap`
+|The Jakarta `ValidationProvider`, so that `jakarta.validation.Validation.buildDefaultValidatorFactory()` returns a Micronaut validator.
+
+|`micronaut-validation-xml`
+|Support for `META-INF/validation.xml` and constraint mapping XML files.
+
+|`micronaut-validation-el`
+|Jakarta EL expressions in constraint messages, such as `${validatedValue}`. See <<elInterpolation,EL Interpolation>>.
+
+|`micronaut-validation-jakarta`
+|All of the above.
+|===
+
+Bootstrap and XML support use generated metadata first. They need `micronaut-validation-reflection` only for classes, members or constructors that have no generated metadata.
+
+== Method Interception
+
+Once `micronaut-validation-bootstrap` is on the classpath (it is included in `micronaut-validation-xml` and `micronaut-validation-jakarta`), method interception follows the defaults of the specification:
+
+* Constructors and methods that are not getters are validated.
+* A constrained getter is validated only if `@ValidateOnExecution` asks for it.
+* The `executable-validation` element of `META-INF/validation.xml` can change these defaults.
+
+Without the bootstrap module, every constrained method is validated, getters included.
+
+In both cases, the configuration properties `micronaut.validator.executable-validation-enabled` and `micronaut.validator.default-validated-executable-types` take precedence over `validation.xml`. See <<methodsValidation,Validating Bean Methods>>.
+
+The constructor of a bean is not validated when the bean context creates it.
+
+== Lazy Persistence Associations
+
+The specification describes a `TraversableResolver` that, with a persistence provider present, skips lazy associations that are not loaded yet. Micronaut Validation does not provide one. Validating an entity reads its lazy associations like any other property, which can load them.
+
+To avoid this, register a `TraversableResolver` bean, or pass one to `Configuration.traversableResolver`, that checks `Persistence.getPersistenceUtil().isLoaded(...)`.
+
+[[elInterpolation]]
+== EL Interpolation
+
+dependency:micronaut-validation-el[groupId="io.micronaut.validation"]
+
+This module evaluates Jakarta EL expressions in constraint messages with Micronaut Jakarta EL. It does not use reflection:
+
+* Annotate your beans with `@Introspected` to use their properties in expressions, and annotate methods with `@Executable` to call them.
+* `formatter.format(...)` is supported, with the requested locale.
+* For a `Class` value, such as a group or a payload, only `name` and `simpleName` can be read.
+* An expression that cannot be resolved or is not allowed is left in the message as written.
+* Adding the EL reflection companion to the application does not enable reflection during validation.
+
+=== Messages That Contain the Validated Value
+
+A message template that a constraint validator builds at runtime, with `ConstraintValidatorContext.buildConstraintViolationWithTemplate` or the `messageTemplate` of the Micronaut `ConstraintValidatorContext`, may contain user input. For safety, such templates are evaluated at the level of variables only, like the `VARIABLES` feature level of the reference implementation:
+
+* `${validatedValue}`, constraint attributes, literals, operators and `formatter.format(...)` are evaluated.
+* Property access, indexing and method calls, such as `${validatedValue.toUpperCase()}`, are left as written.
+
+Messages declared on constraints, and the text of message bundles, are trusted and evaluated in full. To evaluate custom templates in full as well, set `micronaut.validator.custom-violation-expressions` to `true`. This applies to the interpolator bean of an application context; a factory bootstrapped through the Jakarta API keeps the default.
+
+`formatter.format(...)` rejects a width or precision above 1024, so that a message cannot be padded until memory runs out.
+
+=== How Messages Are Resolved
+
+Message bundle keys are expanded recursively, then constraint attributes are substituted, then EL expressions are evaluated. Escaped text and substituted values are never evaluated again. A bundle cycle is left unresolved, and nesting deeper than 64 levels is reported as an error.
+
+The interpolator keeps the application class loader, so validation also works on threads with a different context class loader. It caches the bundles of up to 64 locales and assumes that bundles do not change while it is in use.
+
+=== Compiled Message Expressions
+
+You can compile known expressions ahead of time with Micronaut Jakarta EL's `@ELExpression`, typed with `@ELEnvironment` and `@ELVariable`. Add `io.micronaut.el:micronaut-jakarta-el-processor`, in the same version as the EL runtime, to the annotation processor path. The interpolator finds the compiled expressions and uses them before the interpreter.
+
+For example, declare `${validatedValue.toUpperCase()}` with a `String` variable named `validatedValue`, and use exactly that fragment in the constraint message. Only the EL fragment is compiled, after bundle expansion and attribute substitution, not the whole message. Every use of a compiled fragment must have the same variable types. Other expressions still go through the interpreter.
+
+Constraint messages are not compiled automatically, because localized bundles and attribute substitution can change the final expression and the types of its variables.

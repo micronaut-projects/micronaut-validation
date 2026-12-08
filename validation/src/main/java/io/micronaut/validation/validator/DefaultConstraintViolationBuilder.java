@@ -16,12 +16,14 @@
 package io.micronaut.validation.validator;
 
 import io.micronaut.core.annotation.Internal;
+import io.micronaut.inject.MethodReference;
 import org.jspecify.annotations.Nullable;
 import io.micronaut.validation.validator.messages.DefaultMessageInterpolatorContext;
 import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.ElementKind;
 import jakarta.validation.MessageInterpolator;
 import jakarta.validation.Path;
+import jakarta.validation.ValidationException;
 
 /**
  * The default implementation {@link ConstraintValidatorContext.ConstraintViolationBuilder}.
@@ -39,6 +41,12 @@ final class DefaultConstraintViolationBuilder<R> implements ConstraintValidatorC
     private final ContainerElementNodeBuilderDefinedContext nodeBuilderDefinedContext = new DefaultContainerElementNodeBuilderDefinedContext();
 
     private ValidationPath.@Nullable MutableContainerContext next;
+    // the bean node of a class-level constraint, left out for a node added in its place
+    private Path.@Nullable Node removedBeanNode;
+    // the executable node a cross-parameter violation adds its parameter nodes to: the violation of a validator
+    // adding no node keeps the cross-parameter node
+    private boolean crossParameter;
+    private Path.@Nullable Node executableNode;
 
     DefaultConstraintViolationBuilder(String messageTemplate,
                                       DefaultConstraintValidatorContext<R> constraintValidatorContext,
@@ -51,9 +59,12 @@ final class DefaultConstraintViolationBuilder<R> implements ConstraintValidatorC
         ElementKind kind = last == null ? null : last.getKind();
         if (kind == ElementKind.CROSS_PARAMETER) {
             validationPath.removeLast();
+            crossParameter = true;
+            executableNode = validationPath.peekLast();
         }
         if (kind == ElementKind.BEAN) {
             Path.Node node = validationPath.removeLast();
+            removedBeanNode = node;
             ValidationPath.DefaultNode defaultNode = (ValidationPath.DefaultNode) node;
             next = new ValidationPath.MutableContainerContext(defaultNode.containerContext);
         }
@@ -83,6 +94,12 @@ final class DefaultConstraintViolationBuilder<R> implements ConstraintValidatorC
 
     @Override
     public LeafNodeBuilderCustomizableContext addBeanNode() {
+        if (next != null && removedBeanNode != null) {
+            // a bean node added to a class-level violation follows the bean node of the constraint, as the
+            // reference implementation reports it
+            validationPath.add(removedBeanNode);
+            next = null;
+        }
         ValidationPath.MutableContainerContext containerContext = newMutableContainerContext();
         validationPath.addBeanNode(containerContext);
         return new DefaultLeafNodeBuilderCustomizableContext(containerContext);
@@ -99,14 +116,25 @@ final class DefaultConstraintViolationBuilder<R> implements ConstraintValidatorC
     @Override
     public NodeBuilderDefinedContext addParameterNode(int index) {
         Path.Node node = validationPath.peekLast();
-        if (node == null || node.getKind() != ElementKind.METHOD) {
+        // a cross-parameter constraint of a constructor names its parameters as one of a method does
+        if (node == null || (node.getKind() != ElementKind.METHOD && node.getKind() != ElementKind.CONSTRUCTOR)) {
             throw new IllegalStateException("Cannot add parameter at path kind: " + (node == null ? "null" : node.getKind()));
         }
         String name = null;
-        if (index != -1) {
-            if (node instanceof ValidationPath.DefaultMethodNode methodNode) {
-                name = methodNode.getMethodReference().getArguments()[index].getName();
-            }
+        MethodReference<?, ?> executable = null;
+        if (node instanceof ValidationPath.DefaultConstructorNode constructorNode) {
+            executable = constructorNode.getMethodReference();
+        } else if (node instanceof ValidationPath.DefaultMethodNode methodNode) {
+            executable = methodNode.getMethodReference();
+        }
+        // the Jakarta Validation API mandates an IllegalArgumentException for an index that names no parameter
+        if (index < 0 || (executable != null && index >= executable.getArguments().length)) {
+            throw new IllegalArgumentException("Parameter index " + index + " is not valid for the executable at path: " + validationPath);
+        }
+        if (executable != null && node instanceof ValidationPath.DefaultConstructorNode) {
+            name = constraintValidatorContext.defaultValidator().constructorParameterName(executable, index);
+        } else if (executable != null) {
+            name = constraintValidatorContext.defaultValidator().parameterName(executable, index);
         }
         validationPath.addParameterNode(name, index);
         return new DefaultNodeBuilderDefinedContext();
@@ -117,20 +145,35 @@ final class DefaultConstraintViolationBuilder<R> implements ConstraintValidatorC
         constraintValidatorContext.addViolation(new DefaultConstraintViolation<>(
             constraintValidatorContext.getRootBean(),
             constraintValidatorContext.getRootClass(),
-            null,
-            null,
-            messageInterpolator.interpolate(messageTemplate, new DefaultMessageInterpolatorContext(
-                constraintValidatorContext,
-                constraintValidatorContext.constraint,
-                null
-            )),
+            constraintValidatorContext.leafBean(),
+            constraintValidatorContext.validatedValue(),
+            interpolate(),
             messageTemplate,
-            validationPath.iterator().hasNext() ? validationPath : new ValidationPath(constraintValidatorContext.getCurrentPath()),
-            constraintValidatorContext.constraint,
-            null,
-            null)
+            // the bean node is left out only for a node added in its place: a class-level violation reported
+            // as is keeps it, the one of a cascaded bean included
+            next == null && validationPath.iterator().hasNext() && !(crossParameter && validationPath.peekLast() == executableNode)
+                ? validationPath : new ValidationPath(constraintValidatorContext.getCurrentPath()),
+            constraintValidatorContext.currentConstraint(),
+            constraintValidatorContext.getExecutableParameterValues(),
+            constraintValidatorContext.getExecutableReturnValue())
         );
         return constraintValidatorContext;
+    }
+
+    private String interpolate() {
+        try {
+            return messageInterpolator.interpolate(messageTemplate, new DefaultMessageInterpolatorContext(
+                constraintValidatorContext,
+                constraintValidatorContext.currentConstraint(),
+                constraintValidatorContext.validatedValue(),
+                true
+            ));
+        } catch (ValidationException e) {
+            throw e;
+        } catch (RuntimeException e) {
+            // the specification has a failing message interpolation reported as a ValidationException
+            throw new ValidationException("Exception during message interpolation", e);
+        }
     }
 
     private final class DefaultContainerElementNodeBuilderDefinedContext implements ContainerElementNodeBuilderDefinedContext {
