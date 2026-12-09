@@ -285,6 +285,25 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test the constraint of a type argument of an array's component applies through every dimension"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect:
+        foo.validateNameLists("c")[1][1] == ["c"]
+
+        when: 'a name in a list of List<@NotBlank String>[][] is blank'
+        foo.validateNameLists("c", " ")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNameLists.<return value>[1][1][1]<list element>: must not be blank"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

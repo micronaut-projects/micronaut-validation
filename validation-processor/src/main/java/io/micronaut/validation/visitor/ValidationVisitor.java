@@ -227,12 +227,15 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * applies that one to the array, so on the innermost component type an annotation of the declaration is
      * not one of its own. In a type argument nothing is copied, so in {@code List<@Size(min = 2) String @Size(min = 1) []>}
      * the component's constraint is its own.
+     * <p>
+     * An innermost component whose type arguments are validated, as the {@code List<@NotBlank String>} of
+     * {@code List<@NotBlank String>[][]}, is validated as an element too, and so are the dimensions above it.
      *
      * @param type The type use
      * @param declaration The annotations of the declaration the type is the type of
      * @param requireOnConstraint Whether a constraint requires validation
      */
-    private static void markConstrainedComponents(ClassElement type, AnnotationMetadata declaration, boolean requireOnConstraint) {
+    private void markConstrainedComponents(ClassElement type, AnnotationMetadata declaration, boolean requireOnConstraint) {
         if (!type.isArray()) {
             return;
         }
@@ -247,12 +250,17 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             if (requireOnConstraint) {
                 own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
             }
+            boolean typeArgumentsValidated = false;
             if (!component.isArray()) {
                 // a repeated constraint is read in its container on both sides
                 own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
                 own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+                for (ClassElement typeArgument : component.getTypeArguments().values()) {
+                    // visit every type argument so that each one validated is marked
+                    typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
+                }
             }
-            if (!own.isEmpty()) {
+            if (!own.isEmpty() || typeArgumentsValidated) {
                 validated = components.size();
             }
         }

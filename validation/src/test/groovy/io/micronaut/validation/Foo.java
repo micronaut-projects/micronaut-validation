@@ -20,6 +20,7 @@ import jakarta.inject.Singleton;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotNull;
@@ -89,6 +90,11 @@ public class Foo {
 
     public List<@NotEmpty String @NotEmpty []> validateNonEmptyNames(String... names) {
         return Collections.singletonList(names);
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<@NotBlank String>[][] validateNameLists(String... names) {
+        return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }
 }
 
