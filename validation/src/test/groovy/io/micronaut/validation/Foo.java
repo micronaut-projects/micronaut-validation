@@ -93,6 +93,15 @@ public class Foo {
     }
 
     @SuppressWarnings("unchecked")
+    public @Size(min = 2) List<@NotBlank String>[] validateSizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
     public List<@NotBlank String>[][] validateNameLists(String... names) {
         return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }

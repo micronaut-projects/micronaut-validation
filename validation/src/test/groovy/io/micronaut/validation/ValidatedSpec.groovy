@@ -304,6 +304,32 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test a constraint written before an array of lists applies to the array, not to each list"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'each list of @Size(min = 2) List<@NotBlank String>[] holds one name'
+        foo.validateSizedNameLists("a", "b").collect { it } == [["a"], ["b"]]
+
+        when: 'a name is blank'
+        foo.validateSizedNameLists("a", " ")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNameLists.<return value>[1][0]<list element>: must not be blank"
+
+        when: 'the array holds one list'
+        foo.validateSizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNameLists.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

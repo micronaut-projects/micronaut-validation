@@ -230,6 +230,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * <p>
      * An innermost component whose type arguments are validated, as the {@code List<@NotBlank String>} of
      * {@code List<@NotBlank String>[][]}, is validated as an element too, and so are the dimensions above it.
+     * The annotations javac copied to an innermost component that is validated, the {@code @Size} of
+     * {@code @Size(min = 2) List<@NotBlank String>[] names()}, are removed from it, so that they apply to the
+     * array alone and not to each element.
      *
      * @param type The type use
      * @param declaration The annotations of the declaration the type is the type of
@@ -267,6 +270,11 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         for (ClassElement validatedComponent : components.subList(0, validated)) {
             try {
                 validatedComponent.annotate(ANN_CASCADE);
+                if (!validatedComponent.isArray()) {
+                    // javac copied these from the declaration, and they belong to the array
+                    declaration.getAnnotationNamesByStereotype(ANN_VALID).forEach(validatedComponent::removeAnnotation);
+                    declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT).forEach(validatedComponent::removeAnnotation);
+                }
             } catch (IllegalStateException ex) {
                 // workaround Groovy bug
             }
