@@ -3,6 +3,7 @@ package io.micronaut.validation.visitor
 import io.micronaut.annotation.processing.test.AbstractTypeElementSpec
 import io.micronaut.validation.annotation.ValidatedElement
 import jakarta.validation.constraints.NotBlank
+import jakarta.validation.constraints.NotEmpty
 import jakarta.validation.constraints.NotNull
 import jakarta.validation.constraints.Pattern
 import jakarta.validation.constraints.Size
@@ -184,6 +185,111 @@ abstract class AbstractTest {
         var anns = method.arguments[0].typeParameters[1].annotationMetadata.getAnnotationValuesByType(Size)
         anns.size() == 1
         anns.get(0).intValue("min").get() == 2
+    }
+
+    void "test constraints of array components inherit onto the components, not onto the array"() {
+        given:
+        def definition = buildBeanDefinition('test.Test','''
+package test;
+
+import java.util.List;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Size;
+
+@jakarta.inject.Singleton
+class Test implements TestBase {
+    @Override
+    public String[][] rows(String[]... rows) {
+        return rows;
+    }
+
+    @Override
+    public void acceptRows(String[][] rows) {
+    }
+
+    @Override
+    public List<String>[] nameLists(String... names) {
+        return null;
+    }
+}
+
+interface TestBase {
+    @io.micronaut.context.annotation.Executable
+    String[] @NotEmpty [] rows(String[]... rows);
+
+    @io.micronaut.context.annotation.Executable
+    void acceptRows(String[] @NotEmpty [] rows);
+
+    @io.micronaut.context.annotation.Executable
+    @Size(min = 2) List<@NotBlank String>[] nameLists(String... names);
+}
+''')
+        def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
+        def acceptRows = definition.getRequiredMethod("acceptRows", String[][]).arguments[0]
+        def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
+
+        expect: 'the constraint of the inner dimension is on the component, not on the array'
+        !rows.annotationMetadata.hasStereotype(NotEmpty)
+        rows.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        rows.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        !rows.componentType().componentType().annotationMetadata.hasStereotype(NotEmpty)
+
+        and:
+        !acceptRows.annotationMetadata.hasStereotype(NotEmpty)
+        acceptRows.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        acceptRows.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'the @Size javac copied to the innermost component of the declaration stays off the component'
+        nameLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        !nameLists.componentType().annotationMetadata.hasStereotype(Size)
+        nameLists.componentType().typeParameters[0].annotationMetadata.hasStereotype(NotBlank)
+    }
+
+    void "test constraints of array components inherit from a compiled interface, without the copies of its declaration annotations"() {
+        given:
+        def definition = buildBeanDefinition('test.Test','''
+package test;
+
+import java.util.List;
+
+@jakarta.inject.Singleton
+class Test implements io.micronaut.validation.visitor.CompiledArrayContract {
+    @Override
+    public String[][] rows(String[]... rows) {
+        return rows;
+    }
+
+    @Override
+    public List<String>[] nameLists(String... names) {
+        return null;
+    }
+
+    @Override
+    public String[] sizedNames(String... names) {
+        return names;
+    }
+}
+''')
+        def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
+        def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
+        def sizedNames = definition.getRequiredMethod("sizedNames", String[]).returnType.asArgument()
+
+        expect:
+        !rows.annotationMetadata.hasStereotype(NotEmpty)
+        rows.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        rows.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'the @Size of the declaration is not inherited onto the component, it applies to the array'
+        nameLists.annotationMetadata.hasStereotype(Size)
+        nameLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        !nameLists.componentType().annotationMetadata.hasStereotype(Size)
+        nameLists.componentType().typeParameters[0].annotationMetadata.hasStereotype(NotBlank)
+
+        and: 'nor onto a component that is not validated'
+        sizedNames.annotationMetadata.hasStereotype(Size)
+        !sizedNames.componentType().annotationMetadata.hasStereotype(Size)
+        !sizedNames.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
     }
 
 }

@@ -23,6 +23,7 @@ import io.micronaut.core.annotation.Vetoed;
 import io.micronaut.inject.annotation.AnnotationMetadataHierarchy;
 import io.micronaut.inject.ast.ClassElement;
 import io.micronaut.inject.ast.ConstructorElement;
+import io.micronaut.inject.ast.Element;
 import io.micronaut.inject.ast.FieldElement;
 import io.micronaut.inject.ast.MethodElement;
 import io.micronaut.inject.ast.ParameterElement;
@@ -304,35 +305,117 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         ParameterElement[] parentParameters = parent.getParameters();
 
         for (int i = 0; i < methodParameters.length; ++i) {
-            inheritAnnotationsForParameter(methodParameters[i], parentParameters[i]);
+            inheritAnnotationsForParameter(methodParameters[i], parentParameters[i], parentParameters[i].getAnnotationMetadata());
         }
-        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType());
+        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType(), parent.getMethodAnnotationMetadata());
     }
 
     /**
      * Method that makes sure that all the annotations are inherited from parent.
      * In particular, type arguments annotations are not inherited by default.
+     *
+     * @param element The element
+     * @param parentElement The element it overrides
+     * @param parentDeclaration The annotations of the declaration the parent element is the type of, a method's for
+     * its return type, which javac copied to the innermost component type of an array
      */
-    private void inheritAnnotationsForParameter(TypedElement element, TypedElement parentElement) {
+    private void inheritAnnotationsForParameter(TypedElement element, TypedElement parentElement, AnnotationMetadata parentDeclaration) {
         if (!element.getType().equals(parentElement.getType())) {
             return;
         }
-        Stream<String> parentAnnotations = Stream.concat(
-            parentElement.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
-            parentElement.getAnnotationNamesByStereotype(ANN_VALID).stream()
-        );
-        parentAnnotations
-            .filter(name -> !element.hasAnnotation(name))
-            .flatMap(name -> parentElement.getAnnotationValuesByName(name).stream())
-            .forEach(element::annotate);
+        ClassElement type = typeUse(element);
+        ClassElement parentType = typeUse(parentElement);
+        boolean arrays = type.isArray() && parentType.isArray();
+        if (!arrays || !(element instanceof ClassElement)) {
+            // a declaration, or a type use that is not an array: the type annotations of an array are its own
+            inheritAnnotations(element, element, parentElement, List.of());
+        }
+        if (!arrays) {
+            inheritAnnotationsForTypeArguments(type, parentType);
+            return;
+        }
+        // the legacy metadata of an array type is that of its innermost component type: each dimension has its own
+        inheritAnnotations(type, type.getTypeAnnotationMetadata(), parentType.getTypeAnnotationMetadata(), List.of());
+        inheritAnnotationsForArrayComponents(type, parentType, parentDeclaration);
+    }
 
-        Map<String, ClassElement> typeArguments = element.getGenericType().getTypeArguments();
-        Map<String, ClassElement> parentTypeArguments = parentElement.getGenericType().getTypeArguments();
+    /**
+     * The type use of an element, with its type annotations. The generic type of a class element is its
+     * {@link ClassElement#getType() type}, which has none.
+     *
+     * @param element The element
+     * @return The type use
+     */
+    private static ClassElement typeUse(TypedElement element) {
+        return element instanceof ClassElement classElement ? classElement : element.getGenericType();
+    }
+
+    /**
+     * Inherits the constraints and {@link jakarta.validation.Valid} of the component types of an array, as the
+     * {@code @NotEmpty} of {@code String[] @NotEmpty []}, each onto the component of the same dimension, and those
+     * of the type arguments of the innermost component type.
+     * <p>
+     * javac copies an annotation written before the type of a declaration to the innermost component type. That one
+     * belongs to the array, as {@link #markConstrainedComponents} reads it, so it is not inherited onto the component.
+     *
+     * @param type The array type
+     * @param parentType The array type it overrides
+     * @param parentDeclaration The annotations of the declaration the parent type is the type of
+     */
+    private void inheritAnnotationsForArrayComponents(ClassElement type, ClassElement parentType, AnnotationMetadata parentDeclaration) {
+        ClassElement component = type;
+        ClassElement parentComponent = parentType;
+        while (component.isArray() && parentComponent.isArray()) {
+            component = component.fromArray();
+            parentComponent = parentComponent.fromArray();
+            List<String> copied = List.of();
+            if (!parentComponent.isArray()) {
+                copied = new ArrayList<>(parentDeclaration.getAnnotationNamesByStereotype(ANN_VALID));
+                copied.addAll(parentDeclaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+            }
+            inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
+        }
+        if (!component.isArray() && !parentComponent.isArray()) {
+            inheritAnnotationsForTypeArguments(component, parentComponent);
+        }
+    }
+
+    private void inheritAnnotationsForTypeArguments(ClassElement type, ClassElement parentType) {
+        Map<String, ClassElement> typeArguments = type.getTypeArguments();
+        Map<String, ClassElement> parentTypeArguments = parentType.getTypeArguments();
         if (typeArguments.size() != parentTypeArguments.size()) {
             return;
         }
         for (var entry : typeArguments.entrySet()) {
-            inheritAnnotationsForParameter(entry.getValue(), parentTypeArguments.get(entry.getKey()));
+            ClassElement parentTypeArgument = parentTypeArguments.get(entry.getKey());
+            if (parentTypeArgument != null) {
+                // nothing is copied from a declaration to a type argument
+                inheritAnnotationsForParameter(entry.getValue(), parentTypeArgument, AnnotationMetadata.EMPTY_METADATA);
+            }
         }
+    }
+
+    /**
+     * Annotates an element with the constraints and {@link jakarta.validation.Valid} of the parent it does not have.
+     *
+     * @param element The element
+     * @param annotations The annotations of the element
+     * @param parentAnnotations The annotations of the parent
+     * @param excluded The names of annotations not to inherit
+     */
+    private static void inheritAnnotations(Element element, AnnotationMetadata annotations, AnnotationMetadata parentAnnotations, List<String> excluded) {
+        Stream.concat(
+                parentAnnotations.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
+                parentAnnotations.getAnnotationNamesByStereotype(ANN_VALID).stream()
+            )
+            .filter(name -> !excluded.contains(name) && !annotations.hasAnnotation(name))
+            .flatMap(name -> parentAnnotations.getAnnotationValuesByName(name).stream())
+            .forEach(value -> {
+                try {
+                    element.annotate(value);
+                } catch (IllegalStateException ex) {
+                    // workaround Groovy bug
+                }
+            });
     }
 }

@@ -330,6 +330,62 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an implementation inherits the constraints of array components from the interface"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect:
+        bean.rows(["a"] as String[]).length == 1
+        bean.nameLists("a", "b").length == 2
+        bean.names("a").length == 1
+
+        when: 'a row of String[] @NotEmpty [] is empty'
+        bean.rows(["a"] as String[], new String[0])
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "rows.<return value>[1]<array element>: must not be empty"
+
+        when: 'a row of the parameter is empty'
+        bean.acceptRows([new String[0]] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptRows.rows[0]<array element>: must not be empty"
+
+        when: 'a name of @Size(min = 2) List<@NotBlank String>[] is blank'
+        bean.nameLists("a", " ")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>[1][0]<list element>: must not be blank"
+
+        when: 'the array holds one list'
+        bean.nameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>: size must be between 2 and 2147483647"
+
+        when: 'the array String @NotEmpty [] is empty'
+        bean.names()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "names.<return value>: must not be empty"
+
+        when: 'the parameter String @NotEmpty [] is empty'
+        bean.acceptNames(new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptNames.names: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
