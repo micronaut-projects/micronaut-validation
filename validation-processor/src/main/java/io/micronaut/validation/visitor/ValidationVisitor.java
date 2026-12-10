@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -276,9 +277,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         if (component.isArray()) {
             return !own.isEmpty();
         }
-        // a repeated constraint is read in its container on both sides
-        own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
-        own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        own.removeAll(copiedFromDeclaration(metadata, declaration));
         boolean typeArgumentsValidated = false;
         for (ClassElement typeArgument : component.getTypeArguments().values()) {
             typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
@@ -297,12 +296,30 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         try {
             component.annotate(ANN_CASCADE);
             if (!component.isArray()) {
-                declaration.getAnnotationNamesByStereotype(ANN_VALID).forEach(component::removeAnnotation);
-                declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT).forEach(component::removeAnnotation);
+                copiedFromDeclaration(component.getTypeAnnotationMetadata(), declaration).forEach(component::removeAnnotation);
             }
         } catch (IllegalStateException ex) {
             // workaround Groovy bug
         }
+    }
+
+    /**
+     * The constraints and {@link jakarta.validation.Valid} of an array's innermost component type that javac copied
+     * from the declaration: those the declaration has with the same values. One written on the component type itself,
+     * as the {@code @Size(min = 3)} of {@code @Size(min = 2) java.util.@Size(min = 3) List<String>[] names()}, to
+     * which javac copies nothing, has other values and is the component's own. A repeated constraint is read in its
+     * container on both sides.
+     *
+     * @param component The type annotations of the innermost component type
+     * @param declaration The annotations of the declaration the array is the type of
+     * @return The names of the annotations javac copied
+     */
+    private static List<String> copiedFromDeclaration(AnnotationMetadata component, AnnotationMetadata declaration) {
+        List<String> names = new ArrayList<>(declaration.getAnnotationNamesByStereotype(ANN_VALID));
+        names.addAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        // the type annotations do not report hasAnnotation, so compare what each holds
+        names.removeIf(name -> !Objects.equals(component.getAnnotation(name), declaration.getAnnotation(name)));
+        return names;
     }
 
     private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {

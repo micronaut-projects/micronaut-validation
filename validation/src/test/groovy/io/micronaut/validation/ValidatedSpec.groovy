@@ -330,6 +330,31 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test a constraint written on the list type of an array keeps applying to each list beside the declaration's"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'two lists of one name each, for @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[]'
+        foo.validateExplicitlySizedNameLists("a", "b")
+
+        then: 'each list is too small for its own @Size(min = 3)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 3 and 2147483647'] * 2
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[0]')
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[1]')
+
+        when: 'one list, which is too small for both'
+        foo.validateExplicitlySizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 2 and 2147483647', 'size must be between 3 and 2147483647']
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
