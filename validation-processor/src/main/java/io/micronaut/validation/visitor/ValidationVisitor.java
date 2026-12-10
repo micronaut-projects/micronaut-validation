@@ -248,36 +248,60 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         while (component.isArray()) {
             component = component.fromArray();
             components.add(component);
-            AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
-            List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
-            if (requireOnConstraint) {
-                own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-            }
-            boolean typeArgumentsValidated = false;
-            if (!component.isArray()) {
-                // a repeated constraint is read in its container on both sides
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-                for (ClassElement typeArgument : component.getTypeArguments().values()) {
-                    // visit every type argument so that each one validated is marked
-                    typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
-                }
-            }
-            if (!own.isEmpty() || typeArgumentsValidated) {
+            if (isValidatedComponent(component, declaration, requireOnConstraint)) {
                 validated = components.size();
             }
         }
         for (ClassElement validatedComponent : components.subList(0, validated)) {
-            try {
-                validatedComponent.annotate(ANN_CASCADE);
-                if (!validatedComponent.isArray()) {
-                    // javac copied these from the declaration, and they belong to the array
-                    declaration.getAnnotationNamesByStereotype(ANN_VALID).forEach(validatedComponent::removeAnnotation);
-                    declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT).forEach(validatedComponent::removeAnnotation);
-                }
-            } catch (IllegalStateException ex) {
-                // workaround Groovy bug
+            markValidatedComponent(validatedComponent, declaration);
+        }
+    }
+
+    /**
+     * Whether a component type of an array is validated as an element: written with a constraint or
+     * {@link jakarta.validation.Valid} of its own or, for the innermost component, with type arguments that are
+     * validated. Every type argument of the innermost component is visited, so that each one validated is marked.
+     *
+     * @param component The component type
+     * @param declaration The annotations of the declaration the array is the type of
+     * @param requireOnConstraint Whether a constraint requires validation
+     * @return Whether it is validated
+     */
+    private boolean isValidatedComponent(ClassElement component, AnnotationMetadata declaration, boolean requireOnConstraint) {
+        AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
+        List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+        if (requireOnConstraint) {
+            own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        }
+        if (component.isArray()) {
+            return !own.isEmpty();
+        }
+        // a repeated constraint is read in its container on both sides
+        own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
+        own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        boolean typeArgumentsValidated = false;
+        for (ClassElement typeArgument : component.getTypeArguments().values()) {
+            typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
+        }
+        return !own.isEmpty() || typeArgumentsValidated;
+    }
+
+    /**
+     * Marks a component type of an array for cascading and, for the innermost component, removes the annotations
+     * javac copied to it from the declaration, which belong to the array.
+     *
+     * @param component The component type
+     * @param declaration The annotations of the declaration the array is the type of
+     */
+    private static void markValidatedComponent(ClassElement component, AnnotationMetadata declaration) {
+        try {
+            component.annotate(ANN_CASCADE);
+            if (!component.isArray()) {
+                declaration.getAnnotationNamesByStereotype(ANN_VALID).forEach(component::removeAnnotation);
+                declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT).forEach(component::removeAnnotation);
             }
+        } catch (IllegalStateException ex) {
+            // workaround Groovy bug
         }
     }
 
