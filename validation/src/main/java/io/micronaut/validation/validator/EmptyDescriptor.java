@@ -15,6 +15,7 @@
  */
 package io.micronaut.validation.validator;
 
+import io.micronaut.core.annotation.Internal;
 import jakarta.validation.metadata.BeanDescriptor;
 import jakarta.validation.metadata.ConstraintDescriptor;
 import jakarta.validation.metadata.ConstructorDescriptor;
@@ -23,6 +24,7 @@ import jakarta.validation.metadata.MethodDescriptor;
 import jakarta.validation.metadata.MethodType;
 import jakarta.validation.metadata.PropertyDescriptor;
 import jakarta.validation.metadata.Scope;
+import org.jspecify.annotations.Nullable;
 
 import java.lang.annotation.ElementType;
 import java.util.Collections;
@@ -33,6 +35,7 @@ import java.util.Set;
  *
  * @param elementClass the class of element
  */
+@Internal
 record EmptyDescriptor(
     Class<?> elementClass
 ) implements BeanDescriptor, ElementDescriptor.ConstraintFinder {
@@ -43,7 +46,10 @@ record EmptyDescriptor(
     }
 
     @Override
-    public PropertyDescriptor getConstraintsForProperty(String propertyName) {
+    public @Nullable PropertyDescriptor getConstraintsForProperty(String propertyName) {
+        if (propertyName == null) {
+            throw new IllegalArgumentException("Property name cannot be null");
+        }
         return null;
     }
 
@@ -53,7 +59,10 @@ record EmptyDescriptor(
     }
 
     @Override
-    public MethodDescriptor getConstraintsForMethod(String methodName, Class<?>... parameterTypes) {
+    public @Nullable MethodDescriptor getConstraintsForMethod(String methodName, Class<?>... parameterTypes) {
+        if (methodName == null) {
+            throw new IllegalArgumentException("Method name cannot be null");
+        }
         return null;
     }
 
@@ -63,7 +72,7 @@ record EmptyDescriptor(
     }
 
     @Override
-    public ConstructorDescriptor getConstraintsForConstructor(Class<?>... parameterTypes) {
+    public @Nullable ConstructorDescriptor getConstraintsForConstructor(Class<?>... parameterTypes) {
         return null;
     }
 
