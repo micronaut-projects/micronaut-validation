@@ -330,6 +330,113 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an implementation inherits the constraints of array components from the interface"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect:
+        bean.rows(["a"] as String[]).length == 1
+        bean.nameLists("a", "b").length == 2
+        bean.names("a").length == 1
+
+        when: 'a row of String[] @NotEmpty [] is empty'
+        bean.rows(["a"] as String[], new String[0])
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "rows.<return value>[1]<array element>: must not be empty"
+
+        when: 'a row of the parameter is empty'
+        bean.acceptRows([new String[0]] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptRows.rows[0]<array element>: must not be empty"
+
+        when: 'a name of @Size(min = 2) List<@NotBlank String>[] is blank'
+        bean.nameLists("a", " ")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>[1][0]<list element>: must not be blank"
+
+        when: 'the array holds one list'
+        bean.nameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>: size must be between 2 and 2147483647"
+
+        when: 'the array String @NotEmpty [] is empty'
+        bean.names()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "names.<return value>: must not be empty"
+
+        when: 'the parameter String @NotEmpty [] is empty'
+        bean.acceptNames(new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptNames.names: must not be empty"
+
+        when: 'a row of String[][] overriding Object[] @NotEmpty [] is empty'
+        bean.objectRows(["a"] as String[], new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectRows.<return value>[1]<array element>: must not be empty"
+
+        when: 'rows of two to four names for String[] @Size(max = 4) [] overriding String[] @Size(min = 2) []'
+        def rows = bean.sizedRows(["a", "b"] as String[], ["a", "b", "c", "d"] as String[])
+
+        then: 'both constraints are kept'
+        rows.length == 2
+
+        when: 'a row of one name'
+        bean.sizedRows(["a"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 2 and 2147483647"
+
+        when: 'a row of five names'
+        bean.sizedRows(["a", "b", "c", "d", "e"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 0 and 4"
+
+        when: 'String[][] overriding java.lang.@NotNull Object @NotEmpty [], of fewer dimensions, is empty'
+        bean.objectArrays()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>: must not be empty"
+
+        when: 'it holds a null row'
+        bean.objectArrays([null] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>[0]<array element>: must not be null"
+
+        expect:
+        bean.cloneableRows(["a"] as String[]).length == 1
+
+        when: 'String[][] overriding Cloneable @NotEmpty [], whose String[] components are Cloneable, is empty'
+        bean.cloneableRows()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "cloneableRows.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test a constraint written on the list type of an array keeps applying to each list beside the declaration's"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

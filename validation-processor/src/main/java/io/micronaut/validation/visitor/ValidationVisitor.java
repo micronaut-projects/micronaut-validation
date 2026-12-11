@@ -16,6 +16,7 @@
 package io.micronaut.validation.visitor;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import org.jspecify.annotations.NonNull;
@@ -56,6 +57,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     private static final String ANN_CASCADE = "io.micronaut.validation.annotation.ValidatedElement";
     private static final String ANN_CONSTRAINT = "jakarta.validation.Constraint";
     private static final String ANN_VALID = "jakarta.validation.Valid";
+    // the types an array is assignable to, besides arrays (JLS 4.10.3)
+    private static final Set<String> ARRAY_SUPERTYPES = Set.of(Object.class.getName(), Cloneable.class.getName(), java.io.Serializable.class.getName());
 
     private ClassElement classElement;
     private final Set<Object> visited = new HashSet<>();
@@ -363,35 +366,157 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         ParameterElement[] parentParameters = parent.getParameters();
 
         for (int i = 0; i < methodParameters.length; ++i) {
-            inheritAnnotationsForParameter(methodParameters[i], parentParameters[i]);
+            inheritAnnotationsForParameter(methodParameters[i], parentParameters[i], parentParameters[i].getAnnotationMetadata());
         }
-        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType());
+        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType(), parent.getMethodAnnotationMetadata());
     }
 
     /**
      * Method that makes sure that all the annotations are inherited from parent.
      * In particular, type arguments annotations are not inherited by default.
+     *
+     * @param element The element
+     * @param parentElement The element it overrides
+     * @param parentDeclaration The annotations of the declaration the parent element is the type of, a method's for
+     * its return type, which javac copied to the innermost component type of an array
      */
-    private void inheritAnnotationsForParameter(TypedElement element, TypedElement parentElement) {
-        if (!element.getType().equals(parentElement.getType())) {
+    private void inheritAnnotationsForParameter(TypedElement element, TypedElement parentElement, AnnotationMetadata parentDeclaration) {
+        ClassElement type = typeUse(element);
+        ClassElement parentType = typeUse(parentElement);
+        boolean sameType = element.getType().equals(parentElement.getType());
+        if (!sameType && !isCovariantArray(type, parentType)) {
             return;
         }
-        Stream<String> parentAnnotations = Stream.concat(
-            parentElement.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
-            parentElement.getAnnotationNamesByStereotype(ANN_VALID).stream()
-        );
-        parentAnnotations
-            .filter(name -> !element.hasAnnotation(name))
-            .flatMap(name -> parentElement.getAnnotationValuesByName(name).stream())
-            .forEach(element::annotate);
+        boolean arrays = type.isArray() && parentType.isArray();
+        if (!arrays || !(element instanceof ClassElement)) {
+            // a declaration, or a type use that is not an array: the type annotations of an array are its own
+            inheritAnnotations(element, element, parentElement, List.of());
+        }
+        if (!arrays) {
+            inheritAnnotationsForTypeArguments(type, parentType);
+            return;
+        }
+        // the legacy metadata of an array type is that of its innermost component type: each dimension has its own
+        inheritAnnotations(type, type.getTypeAnnotationMetadata(), parentType.getTypeAnnotationMetadata(), List.of());
+        inheritAnnotationsForArrayComponents(type, parentType, parentDeclaration);
+    }
 
-        Map<String, ClassElement> typeArguments = element.getGenericType().getTypeArguments();
-        Map<String, ClassElement> parentTypeArguments = parentElement.getGenericType().getTypeArguments();
+    /**
+     * Whether an array type overrides another as a covariant return type, as {@code String[][]} overrides
+     * {@code Object[] @NotEmpty []} or {@code Cloneable @NotEmpty []}: it has at least as many dimensions, and its
+     * component type at the other's innermost level is assignable to the other's innermost component type, which for
+     * an array is {@code Object}, {@code Cloneable} or {@code Serializable}.
+     *
+     * @param type The array type of the overriding method
+     * @param parentType The array type of the overridden method
+     * @return Whether it is a covariant array
+     */
+    private static boolean isCovariantArray(ClassElement type, ClassElement parentType) {
+        if (!type.isArray() || !parentType.isArray() || type.getArrayDimensions() < parentType.getArrayDimensions()) {
+            return false;
+        }
+        ClassElement component = type;
+        ClassElement parentComponent = parentType;
+        while (parentComponent.isArray()) {
+            component = component.fromArray();
+            parentComponent = parentComponent.fromArray();
+        }
+        if (component.isArray()) {
+            // isAssignable would check the class of the array's innermost component, not the array
+            return ARRAY_SUPERTYPES.contains(parentComponent.getName());
+        }
+        return component.isAssignable(parentComponent);
+    }
+
+    /**
+     * The type use of an element, with its type annotations. The generic type of a class element is its
+     * {@link ClassElement#getType() type}, which has none.
+     *
+     * @param element The element
+     * @return The type use
+     */
+    private static ClassElement typeUse(TypedElement element) {
+        return element instanceof ClassElement classElement ? classElement : element.getGenericType();
+    }
+
+    /**
+     * Inherits the constraints and {@link jakarta.validation.Valid} of the component types of an array, as the
+     * {@code @NotEmpty} of {@code String[] @NotEmpty []}, each onto the component of the same dimension, and those
+     * of the type arguments of the innermost component type.
+     * <p>
+     * javac copies an annotation written before the type of a declaration to the innermost component type. That one
+     * belongs to the array, as {@link #markConstrainedComponents} reads it, so it is not inherited onto the component;
+     * one written on the component type itself, with other values, is.
+     *
+     * @param type The array type
+     * @param parentType The array type it overrides
+     * @param parentDeclaration The annotations of the declaration the parent type is the type of
+     */
+    private void inheritAnnotationsForArrayComponents(ClassElement type, ClassElement parentType, AnnotationMetadata parentDeclaration) {
+        ClassElement component = type;
+        ClassElement parentComponent = parentType;
+        while (component.isArray() && parentComponent.isArray()) {
+            component = component.fromArray();
+            parentComponent = parentComponent.fromArray();
+            List<String> copied = parentComponent.isArray()
+                ? List.of()
+                : copiedFromDeclaration(parentComponent.getTypeAnnotationMetadata(), parentDeclaration);
+            inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
+        }
+        if (!component.isArray() && !parentComponent.isArray() && component.getName().equals(parentComponent.getName())) {
+            // the type arguments of a covariant component type of another class are not matched to the other's
+            inheritAnnotationsForTypeArguments(component, parentComponent);
+        }
+    }
+
+    private void inheritAnnotationsForTypeArguments(ClassElement type, ClassElement parentType) {
+        Map<String, ClassElement> typeArguments = type.getTypeArguments();
+        Map<String, ClassElement> parentTypeArguments = parentType.getTypeArguments();
         if (typeArguments.size() != parentTypeArguments.size()) {
             return;
         }
         for (var entry : typeArguments.entrySet()) {
-            inheritAnnotationsForParameter(entry.getValue(), parentTypeArguments.get(entry.getKey()));
+            ClassElement parentTypeArgument = parentTypeArguments.get(entry.getKey());
+            if (parentTypeArgument != null) {
+                // nothing is copied from a declaration to a type argument
+                inheritAnnotationsForParameter(entry.getValue(), parentTypeArgument, AnnotationMetadata.EMPTY_METADATA);
+            }
         }
+    }
+
+    /**
+     * Annotates an element with the constraints and {@link jakarta.validation.Valid} of the parent it does not have.
+     * Of a repeatable constraint the element has as well, as the {@code @Size(min = 2)} of a parent's
+     * {@code String[] @Size(min = 2) []} beside the {@code @Size(max = 4)} of an override's
+     * {@code String[] @Size(max = 4) []}, the values it does not have are added, since the constraints of a return
+     * value apply together.
+     *
+     * @param element The element
+     * @param annotations The annotations of the element
+     * @param parentAnnotations The annotations of the parent
+     * @param excluded The names of annotations not to inherit
+     */
+    private static void inheritAnnotations(Element element, AnnotationMetadata annotations, AnnotationMetadata parentAnnotations, List<String> excluded) {
+        Stream.concat(
+                parentAnnotations.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
+                parentAnnotations.getAnnotationNamesByStereotype(ANN_VALID).stream()
+            )
+            .filter(name -> !excluded.contains(name))
+            .forEach(name -> {
+                // the type annotations do not report hasAnnotation, so look for the values
+                List<? extends AnnotationValue<?>> own = annotations.getAnnotationValuesByName(name);
+                if (!own.isEmpty() && !parentAnnotations.isRepeatableAnnotation(name)) {
+                    return;
+                }
+                for (AnnotationValue<?> value : parentAnnotations.getAnnotationValuesByName(name)) {
+                    if (!own.contains(value)) {
+                        try {
+                            element.annotate(value);
+                        } catch (IllegalStateException ex) {
+                            // workaround Groovy bug
+                        }
+                    }
+                }
+            });
     }
 }
