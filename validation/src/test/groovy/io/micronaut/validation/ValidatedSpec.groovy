@@ -409,6 +409,20 @@ class ValidatedSpec extends Specification {
         e = thrown(ConstraintViolationException)
         e.message == "sizedRows.<return value>[0]<array element>: size must be between 0 and 4"
 
+        when: 'String[][] overriding java.lang.@NotNull Object @NotEmpty [], of fewer dimensions, is empty'
+        bean.objectArrays()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>: must not be empty"
+
+        when: 'it holds a null row'
+        bean.objectArrays([null] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>[0]<array element>: must not be null"
+
         cleanup:
         beanContext.close()
     }

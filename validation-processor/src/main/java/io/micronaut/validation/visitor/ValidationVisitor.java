@@ -384,20 +384,20 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
 
     /**
      * Whether an array type overrides another as a covariant return type, as {@code String[][]} overrides
-     * {@code Object[] @NotEmpty []}: it has as many dimensions, and its innermost component type is assignable to the
-     * other's.
+     * {@code Object[] @NotEmpty []} or {@code Object @NotEmpty []}: it has at least as many dimensions, and its
+     * component type at the other's innermost level is assignable to the other's innermost component type.
      *
      * @param type The array type of the overriding method
      * @param parentType The array type of the overridden method
      * @return Whether it is a covariant array
      */
     private static boolean isCovariantArray(ClassElement type, ClassElement parentType) {
-        if (!type.isArray() || type.getArrayDimensions() != parentType.getArrayDimensions()) {
+        if (!type.isArray() || !parentType.isArray() || type.getArrayDimensions() < parentType.getArrayDimensions()) {
             return false;
         }
         ClassElement component = type;
         ClassElement parentComponent = parentType;
-        while (component.isArray()) {
+        while (parentComponent.isArray()) {
             component = component.fromArray();
             parentComponent = parentComponent.fromArray();
         }
@@ -440,7 +440,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
         }
         if (!component.isArray() && !parentComponent.isArray() && component.getName().equals(parentComponent.getName())) {
-            // the type arguments of a covariant component type need not match the other's
+            // the type arguments of a covariant component type of another class are not matched to the other's
             inheritAnnotationsForTypeArguments(component, parentComponent);
         }
     }

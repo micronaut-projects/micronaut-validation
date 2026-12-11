@@ -59,4 +59,9 @@ class ArrayContractBean implements ArrayContract {
     public String[] @Size(max = 4) [] sizedRows(String[]... rows) {
         return rows;
     }
+
+    @Override
+    public String[][] objectArrays(String[]... rows) {
+        return rows;
+    }
 }

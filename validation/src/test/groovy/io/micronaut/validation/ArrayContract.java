@@ -17,6 +17,7 @@ package io.micronaut.validation;
 
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -38,4 +39,6 @@ public interface ArrayContract {
     Object[] @NotEmpty [] objectRows(String[]... rows);
 
     String[] @Size(min = 2) [] sizedRows(String[]... rows);
+
+    java.lang.@NotNull Object @NotEmpty [] objectArrays(String[]... rows);
 }
