@@ -269,11 +269,17 @@ class Test implements io.micronaut.validation.visitor.CompiledArrayContract {
     public String[] sizedNames(String... names) {
         return names;
     }
+
+    @Override
+    public List<String>[] explicitlySizedNameLists(String... names) {
+        return null;
+    }
 }
 ''')
         def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
         def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
         def sizedNames = definition.getRequiredMethod("sizedNames", String[]).returnType.asArgument()
+        def explicitlySized = definition.getRequiredMethod("explicitlySizedNameLists", String[]).returnType.asArgument()
 
         expect:
         !rows.annotationMetadata.hasStereotype(NotEmpty)
@@ -290,6 +296,11 @@ class Test implements io.micronaut.validation.visitor.CompiledArrayContract {
         sizedNames.annotationMetadata.hasStereotype(Size)
         !sizedNames.componentType().annotationMetadata.hasStereotype(Size)
         !sizedNames.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'a @Size written on the list type itself, with other values than the declaration\'s, is inherited onto the component'
+        explicitlySized.annotationMetadata.intValue(Size, "min").asInt == 2
+        explicitlySized.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        explicitlySized.componentType().annotationMetadata.intValue(Size, "min").asInt == 3
     }
 
 }

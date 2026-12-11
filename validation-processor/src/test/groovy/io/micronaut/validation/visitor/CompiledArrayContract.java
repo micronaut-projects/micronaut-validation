@@ -23,7 +23,8 @@ import java.util.List;
 /**
  * Constraints on array components, read from the class file by the compilations of the tests, which do not visit it:
  * the {@code @Size} javac copied to the innermost components of {@link #nameLists(String...)} and
- * {@link #sizedNames(String...)} is still there.
+ * {@link #sizedNames(String...)} is still there, beside the {@code @Size(min = 3)} written on the list type of
+ * {@link #explicitlySizedNameLists(String...)}.
  */
 public interface CompiledArrayContract {
 
@@ -32,4 +33,6 @@ public interface CompiledArrayContract {
     @Size(min = 2) List<@NotBlank String>[] nameLists(String... names);
 
     @Size(min = 2) String[] sizedNames(String... names);
+
+    @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[] explicitlySizedNameLists(String... names);
 }

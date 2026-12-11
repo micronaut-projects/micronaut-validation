@@ -397,7 +397,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * of the type arguments of the innermost component type.
      * <p>
      * javac copies an annotation written before the type of a declaration to the innermost component type. That one
-     * belongs to the array, as {@link #markConstrainedComponents} reads it, so it is not inherited onto the component.
+     * belongs to the array, as {@link #markConstrainedComponents} reads it, so it is not inherited onto the component;
+     * one written on the component type itself, with other values, is.
      *
      * @param type The array type
      * @param parentType The array type it overrides
@@ -409,11 +410,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         while (component.isArray() && parentComponent.isArray()) {
             component = component.fromArray();
             parentComponent = parentComponent.fromArray();
-            List<String> copied = List.of();
-            if (!parentComponent.isArray()) {
-                copied = new ArrayList<>(parentDeclaration.getAnnotationNamesByStereotype(ANN_VALID));
-                copied.addAll(parentDeclaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-            }
+            List<String> copied = parentComponent.isArray()
+                ? List.of()
+                : copiedFromDeclaration(parentComponent.getTypeAnnotationMetadata(), parentDeclaration);
             inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
         }
         if (!component.isArray() && !parentComponent.isArray()) {
