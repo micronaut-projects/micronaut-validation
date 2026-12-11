@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -249,37 +250,77 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         while (component.isArray()) {
             component = component.fromArray();
             components.add(component);
-            AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
-            List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
-            if (requireOnConstraint) {
-                own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-            }
-            boolean typeArgumentsValidated = false;
-            if (!component.isArray()) {
-                // a repeated constraint is read in its container on both sides
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-                for (ClassElement typeArgument : component.getTypeArguments().values()) {
-                    // visit every type argument so that each one validated is marked
-                    typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
-                }
-            }
-            if (!own.isEmpty() || typeArgumentsValidated) {
+            if (isValidatedComponent(component, declaration, requireOnConstraint)) {
                 validated = components.size();
             }
         }
         for (ClassElement validatedComponent : components.subList(0, validated)) {
-            try {
-                validatedComponent.annotate(ANN_CASCADE);
-                if (!validatedComponent.isArray()) {
-                    // javac copied these from the declaration, and they belong to the array
-                    declaration.getAnnotationNamesByStereotype(ANN_VALID).forEach(validatedComponent::removeAnnotation);
-                    declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT).forEach(validatedComponent::removeAnnotation);
-                }
-            } catch (IllegalStateException ex) {
-                // workaround Groovy bug
-            }
+            markValidatedComponent(validatedComponent, declaration);
         }
+    }
+
+    /**
+     * Whether a component type of an array is validated as an element: written with a constraint or
+     * {@link jakarta.validation.Valid} of its own or, for the innermost component, with type arguments that are
+     * validated. Every type argument of the innermost component is visited, so that each one validated is marked.
+     *
+     * @param component The component type
+     * @param declaration The annotations of the declaration the array is the type of
+     * @param requireOnConstraint Whether a constraint requires validation
+     * @return Whether it is validated
+     */
+    private boolean isValidatedComponent(ClassElement component, AnnotationMetadata declaration, boolean requireOnConstraint) {
+        AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
+        List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+        if (requireOnConstraint) {
+            own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        }
+        if (component.isArray()) {
+            return !own.isEmpty();
+        }
+        own.removeAll(copiedFromDeclaration(metadata, declaration));
+        boolean typeArgumentsValidated = false;
+        for (ClassElement typeArgument : component.getTypeArguments().values()) {
+            typeArgumentsValidated |= visitElementValidationAndMarkForValidationIfNeeded(typeArgument, requireOnConstraint);
+        }
+        return !own.isEmpty() || typeArgumentsValidated;
+    }
+
+    /**
+     * Marks a component type of an array for cascading and, for the innermost component, removes the annotations
+     * javac copied to it from the declaration, which belong to the array.
+     *
+     * @param component The component type
+     * @param declaration The annotations of the declaration the array is the type of
+     */
+    private static void markValidatedComponent(ClassElement component, AnnotationMetadata declaration) {
+        try {
+            component.annotate(ANN_CASCADE);
+            if (!component.isArray()) {
+                copiedFromDeclaration(component.getTypeAnnotationMetadata(), declaration).forEach(component::removeAnnotation);
+            }
+        } catch (IllegalStateException ex) {
+            // workaround Groovy bug
+        }
+    }
+
+    /**
+     * The constraints and {@link jakarta.validation.Valid} of an array's innermost component type that javac copied
+     * from the declaration: those the declaration has with the same values. One written on the component type itself,
+     * as the {@code @Size(min = 3)} of {@code @Size(min = 2) java.util.@Size(min = 3) List<String>[] names()}, to
+     * which javac copies nothing, has other values and is the component's own. A repeated constraint is read in its
+     * container on both sides.
+     *
+     * @param component The type annotations of the innermost component type
+     * @param declaration The annotations of the declaration the array is the type of
+     * @return The names of the annotations javac copied
+     */
+    private static List<String> copiedFromDeclaration(AnnotationMetadata component, AnnotationMetadata declaration) {
+        List<String> names = new ArrayList<>(declaration.getAnnotationNamesByStereotype(ANN_VALID));
+        names.addAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        // the type annotations do not report hasAnnotation, so compare what each holds
+        names.removeIf(name -> !Objects.equals(component.getAnnotation(name), declaration.getAnnotation(name)));
+        return names;
     }
 
     private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {
