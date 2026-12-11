@@ -164,7 +164,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * @return The annotations javac may have copied
      */
     private static AnnotationMetadata copiedDeclaration(Element element, AnnotationMetadata declaration, VisitorContext context) {
-        if (context.getLanguage() == VisitorContext.Language.JAVA && !JavacDeclarationCopies.copiedToComponent(element, context)) {
+        // a declaration with neither a constraint nor @Valid has nothing to remove from the component
+        boolean validated = declaration.hasStereotype(ANN_CONSTRAINT) || declaration.hasStereotype(ANN_VALID);
+        if (validated && context.getLanguage() == VisitorContext.Language.JAVA && !JavacDeclarationCopies.copiedToComponent(element, context)) {
             return AnnotationMetadata.EMPTY_METADATA;
         }
         return declaration;
