@@ -120,6 +120,12 @@ public class Foo {
     }
 
     @SuppressWarnings("unchecked")
+    public @NotEmpty java.util.@NotEmpty List<String>[] validateNonEmptyNameLists(String... names) {
+        List<String>[] lists = new List[] {List.of(), List.of(names)};
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
     public List<@NotBlank String>[][] validateNameLists(String... names) {
         return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }

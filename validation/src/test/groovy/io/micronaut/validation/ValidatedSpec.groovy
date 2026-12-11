@@ -381,6 +381,23 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test a constraint with no values written on the list type of an array keeps applying to each list when the declaration has the same one"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'an empty list first in a nonempty array, for @NotEmpty java.util.@NotEmpty List<String>[]'
+        foo.validateNonEmptyNameLists("a")
+
+        then: 'the empty list breaks its own @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('validateNonEmptyNameLists.<return value>[0]')
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
