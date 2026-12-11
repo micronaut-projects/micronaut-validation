@@ -212,6 +212,11 @@ class Test implements TestBase {
     public List<String>[] nameLists(String... names) {
         return null;
     }
+
+    @Override
+    public String[] @Size(min = 5) [] sizedRows(String[]... rows) {
+        return rows;
+    }
 }
 
 interface TestBase {
@@ -223,11 +228,15 @@ interface TestBase {
 
     @io.micronaut.context.annotation.Executable
     @Size(min = 2) List<@NotBlank String>[] nameLists(String... names);
+
+    @io.micronaut.context.annotation.Executable
+    String[] @Size(min = 2) [] sizedRows(String[]... rows);
 }
 ''')
         def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
         def acceptRows = definition.getRequiredMethod("acceptRows", String[][]).arguments[0]
         def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
+        def sizedRows = definition.getRequiredMethod("sizedRows", String[][]).returnType.asArgument()
 
         expect: 'the constraint of the inner dimension is on the component, not on the array'
         !rows.annotationMetadata.hasStereotype(NotEmpty)
@@ -244,6 +253,9 @@ interface TestBase {
         nameLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
         !nameLists.componentType().annotationMetadata.hasStereotype(Size)
         nameLists.componentType().typeParameters[0].annotationMetadata.hasStereotype(NotBlank)
+
+        and: 'a component that declares the constraint itself keeps its own, and the parent\'s is not added'
+        sizedRows.componentType().annotationMetadata.getAnnotationValuesByType(Size)*.intValue("min")*.asInt == [5]
     }
 
     void "test constraints of array components inherit from a compiled interface, without the copies of its declaration annotations"() {

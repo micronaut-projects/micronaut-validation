@@ -448,7 +448,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_VALID).stream()
             )
-            .filter(name -> !excluded.contains(name) && !annotations.hasAnnotation(name))
+            // the type annotations do not report hasAnnotation, so look for the values
+            .filter(name -> !excluded.contains(name) && annotations.getAnnotationValuesByName(name).isEmpty())
             .flatMap(name -> parentAnnotations.getAnnotationValuesByName(name).stream())
             .forEach(value -> {
                 try {
