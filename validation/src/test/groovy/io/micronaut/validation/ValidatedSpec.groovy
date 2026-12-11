@@ -423,6 +423,16 @@ class ValidatedSpec extends Specification {
         e = thrown(ConstraintViolationException)
         e.message == "objectArrays.<return value>[0]<array element>: must not be null"
 
+        expect:
+        bean.cloneableRows(["a"] as String[]).length == 1
+
+        when: 'String[][] overriding Cloneable @NotEmpty [], whose String[] components are Cloneable, is empty'
+        bean.cloneableRows()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "cloneableRows.<return value>: must not be empty"
+
         cleanup:
         beanContext.close()
     }

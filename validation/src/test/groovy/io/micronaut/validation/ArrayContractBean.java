@@ -64,4 +64,9 @@ class ArrayContractBean implements ArrayContract {
     public String[][] objectArrays(String[]... rows) {
         return rows;
     }
+
+    @Override
+    public String[][] cloneableRows(String[]... rows) {
+        return rows;
+    }
 }

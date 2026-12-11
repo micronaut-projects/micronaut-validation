@@ -57,6 +57,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     private static final String ANN_CASCADE = "io.micronaut.validation.annotation.ValidatedElement";
     private static final String ANN_CONSTRAINT = "jakarta.validation.Constraint";
     private static final String ANN_VALID = "jakarta.validation.Valid";
+    // the types an array is assignable to, besides arrays (JLS 4.10.3)
+    private static final Set<String> ARRAY_SUPERTYPES = Set.of(Object.class.getName(), Cloneable.class.getName(), java.io.Serializable.class.getName());
 
     private ClassElement classElement;
     private final Set<Object> visited = new HashSet<>();
@@ -384,8 +386,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
 
     /**
      * Whether an array type overrides another as a covariant return type, as {@code String[][]} overrides
-     * {@code Object[] @NotEmpty []} or {@code Object @NotEmpty []}: it has at least as many dimensions, and its
-     * component type at the other's innermost level is assignable to the other's innermost component type.
+     * {@code Object[] @NotEmpty []} or {@code Cloneable @NotEmpty []}: it has at least as many dimensions, and its
+     * component type at the other's innermost level is assignable to the other's innermost component type, which for
+     * an array is {@code Object}, {@code Cloneable} or {@code Serializable}.
      *
      * @param type The array type of the overriding method
      * @param parentType The array type of the overridden method
@@ -400,6 +403,10 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         while (parentComponent.isArray()) {
             component = component.fromArray();
             parentComponent = parentComponent.fromArray();
+        }
+        if (component.isArray()) {
+            // isAssignable would check the class of the array's innermost component, not the array
+            return ARRAY_SUPERTYPES.contains(parentComponent.getName());
         }
         return component.isAssignable(parentComponent);
     }

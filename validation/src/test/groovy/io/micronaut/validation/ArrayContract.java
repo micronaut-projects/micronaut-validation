@@ -41,4 +41,6 @@ public interface ArrayContract {
     String[] @Size(min = 2) [] sizedRows(String[]... rows);
 
     java.lang.@NotNull Object @NotEmpty [] objectArrays(String[]... rows);
+
+    Cloneable @NotEmpty [] cloneableRows(String[]... rows);
 }
