@@ -34,4 +34,8 @@ public interface ArrayContract {
     String @NotEmpty [] names(String... names);
 
     void acceptNames(String @NotEmpty [] names);
+
+    Object[] @NotEmpty [] objectRows(String[]... rows);
+
+    String[] @Size(min = 2) [] sizedRows(String[]... rows);
 }

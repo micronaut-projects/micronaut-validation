@@ -217,6 +217,16 @@ class Test implements TestBase {
     public String[] @Size(min = 5) [] sizedRows(String[]... rows) {
         return rows;
     }
+
+    @Override
+    public String[] @Size(min = 2) [] sameSizedRows(String[]... rows) {
+        return rows;
+    }
+
+    @Override
+    public String[][] objectRows(String[]... rows) {
+        return rows;
+    }
 }
 
 interface TestBase {
@@ -231,12 +241,20 @@ interface TestBase {
 
     @io.micronaut.context.annotation.Executable
     String[] @Size(min = 2) [] sizedRows(String[]... rows);
+
+    @io.micronaut.context.annotation.Executable
+    String[] @Size(min = 2) [] sameSizedRows(String[]... rows);
+
+    @io.micronaut.context.annotation.Executable
+    Object[] @NotEmpty [] objectRows(String[]... rows);
 }
 ''')
         def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
         def acceptRows = definition.getRequiredMethod("acceptRows", String[][]).arguments[0]
         def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
         def sizedRows = definition.getRequiredMethod("sizedRows", String[][]).returnType.asArgument()
+        def sameSizedRows = definition.getRequiredMethod("sameSizedRows", String[][]).returnType.asArgument()
+        def objectRows = definition.getRequiredMethod("objectRows", String[][]).returnType.asArgument()
 
         expect: 'the constraint of the inner dimension is on the component, not on the array'
         !rows.annotationMetadata.hasStereotype(NotEmpty)
@@ -254,8 +272,14 @@ interface TestBase {
         !nameLists.componentType().annotationMetadata.hasStereotype(Size)
         nameLists.componentType().typeParameters[0].annotationMetadata.hasStereotype(NotBlank)
 
-        and: 'a component that declares the constraint itself keeps its own, and the parent\'s is not added'
-        sizedRows.componentType().annotationMetadata.getAnnotationValuesByType(Size)*.intValue("min")*.asInt == [5]
+        and: 'a component that declares a repeatable constraint itself keeps its own beside the parent\'s, once each'
+        sizedRows.componentType().annotationMetadata.getAnnotationValuesByType(Size)*.intValue("min")*.asInt.sort() == [2, 5]
+        sameSizedRows.componentType().annotationMetadata.getAnnotationValuesByType(Size)*.intValue("min")*.asInt == [2]
+
+        and: 'a covariant array inherits onto its components'
+        !objectRows.annotationMetadata.hasStereotype(NotEmpty)
+        objectRows.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        objectRows.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
     }
 
     void "test constraints of array components inherit from a compiled interface, without the copies of its declaration annotations"() {

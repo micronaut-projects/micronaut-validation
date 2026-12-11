@@ -16,6 +16,7 @@
 package io.micronaut.validation;
 
 import jakarta.inject.Singleton;
+import jakarta.validation.constraints.Size;
 import java.util.List;
 
 @Singleton
@@ -47,5 +48,15 @@ class ArrayContractBean implements ArrayContract {
 
     @Override
     public void acceptNames(String[] names) {
+    }
+
+    @Override
+    public String[][] objectRows(String[]... rows) {
+        return rows;
+    }
+
+    @Override
+    public String[] @Size(max = 4) [] sizedRows(String[]... rows) {
+        return rows;
     }
 }

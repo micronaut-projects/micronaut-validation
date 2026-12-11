@@ -16,6 +16,7 @@
 package io.micronaut.validation.visitor;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import org.jspecify.annotations.NonNull;
@@ -361,11 +362,12 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * its return type, which javac copied to the innermost component type of an array
      */
     private void inheritAnnotationsForParameter(TypedElement element, TypedElement parentElement, AnnotationMetadata parentDeclaration) {
-        if (!element.getType().equals(parentElement.getType())) {
-            return;
-        }
         ClassElement type = typeUse(element);
         ClassElement parentType = typeUse(parentElement);
+        boolean sameType = element.getType().equals(parentElement.getType());
+        if (!sameType && !isCovariantArray(type, parentType)) {
+            return;
+        }
         boolean arrays = type.isArray() && parentType.isArray();
         if (!arrays || !(element instanceof ClassElement)) {
             // a declaration, or a type use that is not an array: the type annotations of an array are its own
@@ -378,6 +380,28 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         // the legacy metadata of an array type is that of its innermost component type: each dimension has its own
         inheritAnnotations(type, type.getTypeAnnotationMetadata(), parentType.getTypeAnnotationMetadata(), List.of());
         inheritAnnotationsForArrayComponents(type, parentType, parentDeclaration);
+    }
+
+    /**
+     * Whether an array type overrides another as a covariant return type, as {@code String[][]} overrides
+     * {@code Object[] @NotEmpty []}: it has as many dimensions, and its innermost component type is assignable to the
+     * other's.
+     *
+     * @param type The array type of the overriding method
+     * @param parentType The array type of the overridden method
+     * @return Whether it is a covariant array
+     */
+    private static boolean isCovariantArray(ClassElement type, ClassElement parentType) {
+        if (!type.isArray() || type.getArrayDimensions() != parentType.getArrayDimensions()) {
+            return false;
+        }
+        ClassElement component = type;
+        ClassElement parentComponent = parentType;
+        while (component.isArray()) {
+            component = component.fromArray();
+            parentComponent = parentComponent.fromArray();
+        }
+        return component.isAssignable(parentComponent);
     }
 
     /**
@@ -415,7 +439,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 : copiedFromDeclaration(parentComponent.getTypeAnnotationMetadata(), parentDeclaration);
             inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
         }
-        if (!component.isArray() && !parentComponent.isArray()) {
+        if (!component.isArray() && !parentComponent.isArray() && component.getName().equals(parentComponent.getName())) {
+            // the type arguments of a covariant component type need not match the other's
             inheritAnnotationsForTypeArguments(component, parentComponent);
         }
     }
@@ -437,6 +462,10 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
 
     /**
      * Annotates an element with the constraints and {@link jakarta.validation.Valid} of the parent it does not have.
+     * Of a repeatable constraint the element has as well, as the {@code @Size(min = 2)} of a parent's
+     * {@code String[] @Size(min = 2) []} beside the {@code @Size(max = 4)} of an override's
+     * {@code String[] @Size(max = 4) []}, the values it does not have are added, since the constraints of a return
+     * value apply together.
      *
      * @param element The element
      * @param annotations The annotations of the element
@@ -448,14 +477,21 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_VALID).stream()
             )
-            // the type annotations do not report hasAnnotation, so look for the values
-            .filter(name -> !excluded.contains(name) && annotations.getAnnotationValuesByName(name).isEmpty())
-            .flatMap(name -> parentAnnotations.getAnnotationValuesByName(name).stream())
-            .forEach(value -> {
-                try {
-                    element.annotate(value);
-                } catch (IllegalStateException ex) {
-                    // workaround Groovy bug
+            .filter(name -> !excluded.contains(name))
+            .forEach(name -> {
+                // the type annotations do not report hasAnnotation, so look for the values
+                List<? extends AnnotationValue<?>> own = annotations.getAnnotationValuesByName(name);
+                if (!own.isEmpty() && !parentAnnotations.isRepeatableAnnotation(name)) {
+                    return;
+                }
+                for (AnnotationValue<?> value : parentAnnotations.getAnnotationValuesByName(name)) {
+                    if (!own.contains(value)) {
+                        try {
+                            element.annotate(value);
+                        } catch (IllegalStateException ex) {
+                            // workaround Groovy bug
+                        }
+                    }
                 }
             });
     }

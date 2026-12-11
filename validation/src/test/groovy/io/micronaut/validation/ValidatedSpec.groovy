@@ -382,6 +382,33 @@ class ValidatedSpec extends Specification {
         e = thrown(ConstraintViolationException)
         e.message == "acceptNames.names: must not be empty"
 
+        when: 'a row of String[][] overriding Object[] @NotEmpty [] is empty'
+        bean.objectRows(["a"] as String[], new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectRows.<return value>[1]<array element>: must not be empty"
+
+        when: 'rows of two to four names for String[] @Size(max = 4) [] overriding String[] @Size(min = 2) []'
+        def rows = bean.sizedRows(["a", "b"] as String[], ["a", "b", "c", "d"] as String[])
+
+        then: 'both constraints are kept'
+        rows.length == 2
+
+        when: 'a row of one name'
+        bean.sizedRows(["a"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 2 and 2147483647"
+
+        when: 'a row of five names'
+        bean.sizedRows(["a", "b", "c", "d", "e"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 0 and 4"
+
         cleanup:
         beanContext.close()
     }
