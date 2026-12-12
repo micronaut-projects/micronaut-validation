@@ -208,7 +208,9 @@ public class ValidatingInterceptor implements MethodInterceptor<Object, Object> 
                 return true;
             }
         }
-        return false;
+        // or on the component of an array, as in String[] @NotEmpty []
+        Argument<?> componentType = argument.isArray() ? argument.componentType() : null;
+        return componentType != null && requiresValidation(componentType);
     }
 
     private Object validateReturnMicronautValidator(MethodInvocationContext<Object, Object> context, ExecutableMethod<Object, Object> executableMethod) {

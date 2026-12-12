@@ -46,7 +46,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 
 /**
@@ -57,7 +57,6 @@ import java.util.stream.Collectors;
 @Internal
 public final class DefaultConstraintValidatorContext<R> implements ConstraintValidatorContext {
 
-    private static final Map<Class<?>, List<Class<?>>> GROUP_SEQUENCES = new ConcurrentHashMap<>();
     private static final List<Class<?>> DEFAULT_GROUPS = Collections.singletonList(Default.class);
 
     boolean disableDefaultConstraintViolation;
@@ -302,12 +301,16 @@ public final class DefaultConstraintValidatorContext<R> implements ConstraintVal
         if (!processedGroups.add(group)) {
             throw new GroupDefinitionException("Cyclical group: " + group);
         }
-        Class<?> finalGroup = group;
-        List<Class<?>> groupSequence = GROUP_SEQUENCES.computeIfAbsent(group, ignore -> {
-            return ctx.defaultValidator.getBeanIntrospector().findIntrospection(finalGroup).stream()
+        AtomicReference<List<Class<?>>> resolved = ctx.defaultValidator.groupSequences.get(group);
+        List<Class<?>> groupSequence = resolved.get();
+        if (groupSequence == null) {
+            groupSequence = ctx.defaultValidator.getBeanIntrospector().findIntrospection(group).stream()
                 .<Class<?>>flatMap(introspection -> Arrays.stream(introspection.classValues(GroupSequence.class)))
                 .toList();
-        });
+            if (!resolved.compareAndSet(null, groupSequence)) {
+                groupSequence = resolved.get();
+            }
+        }
         if (groupSequence.isEmpty()) {
             dest.add(new ValidationGroup(false, false, List.of(group)));
             return;
