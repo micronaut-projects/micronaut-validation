@@ -167,6 +167,256 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test validate the constraint of an inner array dimension of a return value"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'the second row of String[] @NotEmpty [] is empty'
+        foo.validateArrayRows()
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateArrayRows.<return value>[1]<array element>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test validate the constraint of an inner array dimension below one without annotations"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'every row of String[][] @NotEmpty [] has a name'
+        foo.validatePlaneRows([["a"], ["b"]] as String[][])
+
+        when: 'the second row of a plane that has rows is empty'
+        foo.validatePlaneRows([["a"] as String[], new String[0]] as String[][])
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validatePlaneRows.<return value>[0][1]<array element>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test the constraint of an array's component in a type argument applies to its elements when the array has the same constraint"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect:
+        foo.validateSizedNames("ab", "cd") == [["ab", "cd"] as String[]]
+        foo.validateNonEmptyNames("a") == [["a"] as String[]]
+
+        when: 'a name of List<@Size(min = 2) String @Size(min = 1) []> is too short'
+        foo.validateSizedNames("x")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNames.<return value>[0][0]<array element>: size must be between 2 and 2147483647"
+
+        when: 'the array is empty'
+        foo.validateSizedNames()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNames.<return value>[0]<list element>: size must be between 1 and 2147483647"
+
+        when: 'a name of List<@NotEmpty String @NotEmpty []> is empty'
+        foo.validateNonEmptyNames("a", "")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyNames.<return value>[0][1]<array element>: must not be empty"
+
+        when: 'the array is empty'
+        foo.validateNonEmptyNames()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyNames.<return value>[0]<list element>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written before an array return type applies to the array, not to its elements"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'an array holding an empty string is not empty'
+        foo.validateNonEmptyArray("") == [""] as String[]
+
+        when:
+        foo.validateNonEmptyArray()
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyArray.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test the same constraint on an array and its inner dimension applies to both"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when:
+        foo.validateNonEmptyRows(["a"] as String[], new String[0])
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyRows.<return value>[1]<array element>: must not be empty"
+
+        when:
+        foo.validateNonEmptyRows()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateNonEmptyRows.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test the constraint of a type argument of an array's component applies through every dimension"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect:
+        foo.validateNameLists("c")[1][1] == ["c"]
+
+        when: 'a name in a list of List<@NotBlank String>[][] is blank'
+        foo.validateNameLists("c", " ")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNameLists.<return value>[1][1][1]<list element>: must not be blank"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written before an array of lists applies to the array, not to each list"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'each list of @Size(min = 2) List<@NotBlank String>[] holds one name'
+        foo.validateSizedNameLists("a", "b").collect { it } == [["a"], ["b"]]
+
+        when: 'a name is blank'
+        foo.validateSizedNameLists("a", " ")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNameLists.<return value>[1][0]<list element>: must not be blank"
+
+        when: 'the array holds one list'
+        foo.validateSizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "validateSizedNameLists.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written on the list type of an array keeps applying to each list beside the declaration's"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'two lists of one name each, for @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[]'
+        foo.validateExplicitlySizedNameLists("a", "b")
+
+        then: 'each list is too small for its own @Size(min = 3)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 3 and 2147483647'] * 2
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[0]')
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[1]')
+
+        when: 'one list, which is too small for both'
+        foo.validateExplicitlySizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 2 and 2147483647', 'size must be between 3 and 2147483647']
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written on the list type of an array keeps applying to each list when the declaration has the same one"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'two lists of one name each, for @Size(min = 2) java.util.@Size(min = 2) List<@NotBlank String>[]'
+        foo.validateEquallySizedNameLists("a", "b")
+
+        then: 'each list is too small for its own @Size(min = 2)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 2 and 2147483647'] * 2
+        e.message.contains('validateEquallySizedNameLists.<return value>[0]')
+        e.message.contains('validateEquallySizedNameLists.<return value>[1]')
+
+        when: 'one list of one name, too small for both'
+        foo.validateEquallySizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 2 and 2147483647'] * 2
+        e.message.contains('validateEquallySizedNameLists.<return value>[0]')
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint with no values written on the list type of an array keeps applying to each list when the declaration has the same one"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'an empty list first in a nonempty array, for @NotEmpty java.util.@NotEmpty List<String>[]'
+        foo.validateNonEmptyNameLists("a")
+
+        then: 'the empty list breaks its own @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('validateNonEmptyNameLists.<return value>[0]')
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test the constraint of a primitive array's component in a type argument applies to its elements"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect:
+        foo.validatePositiveInts(1, 2)[0] == [1, 2] as int[]
+
+        when:
+        foo.validatePositiveInts(1, -2)
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "validatePositiveInts.<return value>[0][1]<array element>: must be greater than 0"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test validate map return value with cascading"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

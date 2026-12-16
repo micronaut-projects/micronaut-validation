@@ -1,0 +1,9 @@
+In development mode (`micronaut.dev.enabled`), the validator follows the changes made while the application runs. The validator, the constraint validator and value extractor registries, the `ValidatorFactory` and the interceptor that validates bean methods cache what they resolve, by class, method and annotation metadata. They are recreated when what they were built from changes:
+
+* a `ConstraintValidator` or `ValueExtractor` bean is registered or removed,
+* a change applied in place redefines a validated class: a class with constraints, `@Introspected`, `@Validated` or `@GroupSequence`, a constraint validator or value extractor, or a bean with a validated method, including a change that removes the last constraint of such a class,
+* a reload retires a class loader.
+
+The next validation then builds fresh caches. Nothing of this runs outside development mode, and no validation path changes.
+
+Recreating a validation bean also recreates the beans that received it, as the context records the dependencies between beans. That record is kept when bean dependency tracking is enabled, which it is by default in development mode. When the application context builder disables it (`beanDependencyTrackingEnabled(false)`), the validation beans are kept rather than replaced under the beans that hold them: a constraint validator or value extractor registered while the application runs is registered, but validation keeps the answers it cached, such as a constraint that had no validator, until the application restarts. A change that restarts the application always starts with a new validator.

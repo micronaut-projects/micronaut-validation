@@ -20,7 +20,11 @@ import jakarta.inject.Singleton;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotEmpty;
+import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +62,72 @@ public class Foo {
 
     public Map<String, @Valid Bar> validateMap() {
         return Collections.singletonMap("barObj", new Bar());
+    }
+
+    public String[] @NotEmpty [] validateArrayRows() {
+        return new String[][] {new String[] {"row"}, new String[0]};
+    }
+
+    public @NotEmpty String[] validateNonEmptyArray(String... names) {
+        return names;
+    }
+
+    public @NotEmpty String[] @NotEmpty [] validateNonEmptyRows(String[]... rows) {
+        return rows;
+    }
+
+    public List<@Positive int[]> validatePositiveInts(int... values) {
+        return Collections.singletonList(values);
+    }
+
+    public String[][] @NotEmpty [] validatePlaneRows(String[][]... planes) {
+        return planes;
+    }
+
+    public List<@Size(min = 2) String @Size(min = 1) []> validateSizedNames(String... names) {
+        return Collections.singletonList(names);
+    }
+
+    public List<@NotEmpty String @NotEmpty []> validateNonEmptyNames(String... names) {
+        return Collections.singletonList(names);
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) List<@NotBlank String>[] validateSizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[] validateExplicitlySizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) java.util.@Size(min = 2) List<@NotBlank String>[] validateEquallySizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @NotEmpty java.util.@NotEmpty List<String>[] validateNonEmptyNameLists(String... names) {
+        List<String>[] lists = new List[] {List.of(), List.of(names)};
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<@NotBlank String>[][] validateNameLists(String... names) {
+        return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }
 }
 

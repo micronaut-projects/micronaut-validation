@@ -80,6 +80,7 @@ import reactor.core.publisher.Mono;
 
 import java.lang.annotation.Annotation;
 import java.lang.annotation.ElementType;
+import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
@@ -91,6 +92,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.ConcurrentMap;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -114,9 +116,28 @@ public class DefaultValidator implements
             receiver.indexedValue("<array element>", i++, item);
         }
     };
+    private static final ValueExtractor<Object> ARRAY_COMPONENT_EXTRACTOR = (array, receiver) -> {
+        // any array, of a primitive type too
+        for (int i = 0, length = Array.getLength(array); i < length; i++) {
+            receiver.indexedValue("<array element>", i, Array.get(array, i));
+        }
+    };
 
     final MessageInterpolator messageInterpolator;
     final ConcurrentMap<BeanIntrospection<?>, List<DefaultConstraintValidatorContext.ValidationGroup>> findGroupSequencesCache = new CopyOnWriteMap<>(16 * 1024);
+    /**
+     * The group sequence of each group, kept on the group class itself: a map keyed by class would keep
+     * every group, and its classloader, reachable for the life of the process, which pins a retired
+     * generation in development mode. The sequence is resolved on first use with this validator's
+     * introspector, and held for this validator only, so that a validator recreated on a reload resolves
+     * it again.
+     */
+    final ClassValue<AtomicReference<List<Class<?>>>> groupSequences = new ClassValue<>() {
+        @Override
+        protected AtomicReference<List<Class<?>>> computeValue(Class<?> type) {
+            return new AtomicReference<>();
+        }
+    };
 
     private final ConstraintValidatorRegistry constraintValidatorRegistry;
     private final ClockProvider clockProvider;
@@ -1188,7 +1209,8 @@ public class DefaultValidator implements
                                           E containerValue,
                                           List<DefaultConstraintDescriptor<Annotation>> constraints,
                                           boolean canCascade) {
-        if (!isValidated(containerArgument)) {
+        Argument<Object> constrainedComponent = constrainedComponent(containerArgument);
+        if (!isValidated(containerArgument) && constrainedComponent == null) {
             return false;
         }
 
@@ -1208,7 +1230,12 @@ public class DefaultValidator implements
 
         List<ValueExtractorDefinition<E>> valueExtractorDefinitions = valueExtractorRegistry.findValueExtractors(containerArgument.getType());
         if (valueExtractorDefinitions.isEmpty()) {
-            if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
+            if (constrainedComponent != null) {
+                // The elements of an array whose component carries a constraint of its own
+                valueExtractorDefinitions = List.of(
+                    (ValueExtractorDefinition<E>) new ValueExtractorDefinition<>((Class<Object>) containerArgument.getType(), Object.class, null, false, ARRAY_COMPONENT_EXTRACTOR)
+                );
+            } else if (isLegacyValid && Object[].class.isAssignableFrom(containerArgument.getType())) {
                 // Provide a custom legacy value extractor for an array
                 containerArgument = (Argument<E>) Argument.of(Object[].class, containerArgument.getAnnotationMetadata());
                 valueExtractorDefinitions = List.of(
@@ -1279,13 +1306,16 @@ public class DefaultValidator implements
             Integer typeArgumentIndex = valueExtractorDefinition.typeArgumentIndex();
             Argument<Object> containerValueArgument;
             Argument[] typeParameters = containerArgument.getTypeParameters();
-            if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
+            if (constrainedComponent != null) {
+                containerValueArgument = constrainedComponent;
+                typeArgumentIndex = null;
+            } else if (typeArgumentIndex != null && typeArgumentIndex >= 0 && typeParameters.length > 0 && typeArgumentIndex < typeParameters.length) {
                 containerValueArgument = typeParameters[typeArgumentIndex];
             } else {
                 containerValueArgument = Argument.of(valueExtractorDefinition.valueType());
                 typeArgumentIndex = null;
             }
-            if (!isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
+            if (constrainedComponent == null && !isValidated(containerValueArgument) && containerElementConstraints.isEmpty() && !isLegacyValid) {
                 continue;
             }
 
@@ -1366,6 +1396,25 @@ public class DefaultValidator implements
         }
 
         return true;
+    }
+
+    /**
+     * The component of an array that is validated as its elements: the processor marks a component written with a
+     * constraint or {@link Valid} of its own, as the {@code String @NotEmpty []} of {@code String[] @NotEmpty []},
+     * and the dimensions between it and the array. It does not mark the innermost component type for an annotation
+     * javac copied to it from the declaration, the {@code @NotEmpty} of {@code @NotEmpty String[] names()}, which
+     * Bean Validation applies to the array.
+     *
+     * @param containerArgument The argument
+     * @return The validated component, or {@code null}
+     */
+    @SuppressWarnings("unchecked")
+    private @Nullable Argument<Object> constrainedComponent(Argument<?> containerArgument) {
+        if (!containerArgument.isArray()) {
+            return null;
+        }
+        Argument<?> componentType = containerArgument.componentType();
+        return componentType != null && isValidated(componentType) ? (Argument<Object>) componentType : null;
     }
 
     private <E> boolean isValidated(Argument<E> containerArgument) {
