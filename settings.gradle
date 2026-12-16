@@ -45,3 +45,10 @@ micronautBuild {
     importMicronautCatalog("micronaut-kotlin")
 }
 
+dependencyResolutionManagement {
+    // The catalog imports switch to PREFER_PROJECT, and the Micronaut module plugins add a hard-coded
+    // Maven Central mirror to every project. Prefer the repositories declared above instead, so that
+    // -PmavenCentralMirrorUrl applies to all projects.
+    repositoriesMode = RepositoriesMode.PREFER_SETTINGS
+}
+
