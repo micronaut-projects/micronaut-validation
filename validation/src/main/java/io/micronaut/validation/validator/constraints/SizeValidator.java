@@ -16,7 +16,6 @@
 package io.micronaut.validation.validator.constraints;
 
 import io.micronaut.core.annotation.AnnotationValue;
-import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import jakarta.validation.constraints.Size;
@@ -31,14 +30,14 @@ import jakarta.validation.constraints.Size;
 @FunctionalInterface
 public interface SizeValidator<T> extends ConstraintValidator<Size, T> {
     @Override
-    default boolean isValid(@Nullable T value, @NonNull AnnotationValue<Size> annotationMetadata, @NonNull ConstraintValidatorContext context) {
+    default boolean isValid(@Nullable T value, AnnotationValue<Size> annotationMetadata, ConstraintValidatorContext context) {
+        // the members are checked whatever the value, as an invalid definition fails on initialization
+        final ConstraintMembers.Size size = ConstraintMembers.size(annotationMetadata);
         if (value == null) {
             return true; // null considered valid according to spec
         }
         final int len = getSize(value);
-        final int max = annotationMetadata.get("max", Integer.class).orElse(Integer.MAX_VALUE);
-        final int min = annotationMetadata.get("min", Integer.class).orElse(0);
-        return len <= max && len >= min;
+        return len <= size.max() && len >= size.min();
     }
 
     /**
@@ -46,5 +45,5 @@ public interface SizeValidator<T> extends ConstraintValidator<Size, T> {
      * @param value The value
      * @return The size
      */
-    int getSize(@NonNull T value);
+    int getSize(T value);
 }
