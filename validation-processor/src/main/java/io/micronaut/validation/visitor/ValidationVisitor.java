@@ -240,7 +240,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             return;
         }
         List<ClassElement> components = new ArrayList<>();
-        List<String> copied = new ArrayList<>();
+        List<String> copied = List.of();
         int validated = 0;
         ClassElement component = type;
         while (component.isArray()) {
@@ -252,36 +252,53 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
             }
             if (!component.isArray()) {
-                // a repeated constraint is read in its container on both sides
-                copied.addAll(metadata.getAnnotationNamesByStereotype(ANN_VALID));
-                copied.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-                copied.removeIf(annotation -> !isCopiedFromDeclaration(annotation, metadata, declaration));
+                copied = copiedFromDeclaration(metadata, declaration);
                 own.removeAll(copied);
             }
             if (!own.isEmpty()) {
                 validated = components.size();
             }
         }
-        for (ClassElement validatedComponent : components.subList(0, validated)) {
-            try {
-                validatedComponent.annotate(ANN_CASCADE);
-            } catch (IllegalStateException ex) {
-                // workaround Groovy bug
-            }
-        }
+        components.subList(0, validated).forEach(ValidationVisitor::markValidated);
         if (validated == components.size()) {
             // The innermost component is validated for a constraint of its own, as the @NonBlankElement of
             // @Size(min = 2) @NonBlankElement String[] names(): its elements are validated against its annotations,
             // which must not include the copies of the declaration's, applied to the array
-            ClassElement innermost = components.get(components.size() - 1);
-            for (String annotation : copied) {
-                try {
-                    innermost.removeAnnotation(annotation);
-                } catch (IllegalStateException ex) {
-                    // workaround Groovy bug
-                }
+            removeAnnotations(components.get(components.size() - 1), copied);
+        }
+    }
+
+    private static void markValidated(ClassElement component) {
+        try {
+            component.annotate(ANN_CASCADE);
+        } catch (IllegalStateException ex) {
+            // workaround Groovy bug
+        }
+    }
+
+    private static void removeAnnotations(ClassElement component, List<String> annotations) {
+        for (String annotation : annotations) {
+            try {
+                component.removeAnnotation(annotation);
+            } catch (IllegalStateException ex) {
+                // workaround Groovy bug
             }
         }
+    }
+
+    /**
+     * The annotations of the innermost component type that are javac's copies of the declaration's.
+     *
+     * @param component The type annotations of the innermost component type
+     * @param declaration The annotations of the declaration
+     * @return The names of the copied annotations
+     */
+    private static List<String> copiedFromDeclaration(AnnotationMetadata component, AnnotationMetadata declaration) {
+        // a repeated constraint is read in its container on both sides
+        List<String> copied = new ArrayList<>(component.getAnnotationNamesByStereotype(ANN_VALID));
+        copied.addAll(component.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        copied.removeIf(annotation -> !isCopiedFromDeclaration(annotation, component, declaration));
+        return copied;
     }
 
     /**
