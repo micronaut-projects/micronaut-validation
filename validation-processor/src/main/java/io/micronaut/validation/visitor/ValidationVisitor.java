@@ -16,6 +16,7 @@
 package io.micronaut.validation.visitor;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import org.jspecify.annotations.NonNull;
@@ -33,6 +34,7 @@ import io.micronaut.inject.validation.RequiresValidation;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -226,7 +228,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * {@code @NotEmpty String[] names()}, to the innermost component type, never to a dimension. Bean Validation
      * applies that one to the array, so on the innermost component type an annotation of the declaration is
      * not one of its own. In a type argument nothing is copied, so in {@code List<@Size(min = 2) String @Size(min = 1) []>}
-     * the component's constraint is its own.
+     * the component's constraint is its own. When the innermost component type is validated for one of its own,
+     * the copies of the declaration's annotations are removed from it, so that they do not apply to the elements.
      *
      * @param type The type use
      * @param declaration The annotations of the declaration the type is the type of
@@ -237,6 +240,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             return;
         }
         List<ClassElement> components = new ArrayList<>();
+        List<String> copied = new ArrayList<>();
         int validated = 0;
         ClassElement component = type;
         while (component.isArray()) {
@@ -249,8 +253,10 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             }
             if (!component.isArray()) {
                 // a repeated constraint is read in its container on both sides
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_VALID));
-                own.removeAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+                copied.addAll(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+                copied.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+                copied.removeIf(annotation -> !isCopiedFromDeclaration(annotation, metadata, declaration));
+                own.removeAll(copied);
             }
             if (!own.isEmpty()) {
                 validated = components.size();
@@ -263,6 +269,36 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 // workaround Groovy bug
             }
         }
+        if (validated == components.size()) {
+            // The innermost component is validated for a constraint of its own, as the @NonBlankElement of
+            // @Size(min = 2) @NonBlankElement String[] names(): its elements are validated against its annotations,
+            // which must not include the copies of the declaration's, applied to the array
+            ClassElement innermost = components.get(components.size() - 1);
+            for (String annotation : copied) {
+                try {
+                    innermost.removeAnnotation(annotation);
+                } catch (IllegalStateException ex) {
+                    // workaround Groovy bug
+                }
+            }
+        }
+    }
+
+    /**
+     * Whether an annotation of the innermost component type is javac's copy of the declaration's: the declaration
+     * has the same annotation with the same values. A constraint written on a qualified component type, as the
+     * {@code @Size(min = 3)} of {@code @Size(min = 2) java.lang.@Size(min = 3) String[] names()}, is the
+     * component's own. One written there with the same values as the declaration's cannot be told from a copy, and
+     * is taken for one.
+     *
+     * @param annotation The annotation name
+     * @param component The type annotations of the innermost component type
+     * @param declaration The annotations of the declaration
+     * @return Whether it is a copy of the declaration's annotation
+     */
+    private static boolean isCopiedFromDeclaration(String annotation, AnnotationMetadata component, AnnotationMetadata declaration) {
+        AnnotationValue<Annotation> declared = declaration.getAnnotation(annotation);
+        return declared != null && declared.equals(component.getAnnotation(annotation));
     }
 
     private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {

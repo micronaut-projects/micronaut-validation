@@ -90,6 +90,14 @@ public class Foo {
     public List<@NotEmpty String @NotEmpty []> validateNonEmptyNames(String... names) {
         return Collections.singletonList(names);
     }
+
+    public @Size(min = 2) @NonBlankElement String[] validateNonBlankNames(String... names) {
+        return names;
+    }
+
+    public @Size(min = 2) String[] @NotNull [] validateSizedRows(String[]... rows) {
+        return rows;
+    }
 }
 
 @Introspected
