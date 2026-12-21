@@ -65,6 +65,15 @@ class URLValidatorTest {
     }
 
     @Test
+    void anEmptyStringStillMatchesTheRegularExpression() {
+        // an empty value is a URL, but the regular expression of the constraint applies to it, as it does in the
+        // reference implementation, where @URL composes @Pattern
+        Set<ConstraintViolation<TestUrl>> violations = validator.validate(new TestUrl(null, null, ""));
+        assertEquals(1, violations.size());
+        assertEquals("matchingUrl", violations.iterator().next().getPropertyPath().toString());
+    }
+
+    @Test
     void validatesUsingAnnotationMetadata() {
         URLValidator urlValidator = new URLValidator();
         AnnotationValue<URL> annotation = AnnotationValue.builder(URL.class)

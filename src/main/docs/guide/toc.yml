@@ -3,6 +3,8 @@ introduction:
 releaseHistory: Release History
 quickStart:
   title: Quick Start
+jakartaValidation:
+  title: Jakarta Validation Compliance
 methodsValidation:
   title: Validating Bean Methods
 dataClassesValidation:
@@ -15,6 +17,7 @@ builtInConstraints:
   title: Built-In Constraints
 compileTimeValidation:
   title: Validating Annotations at Compile Time
+generatedMetadata:
+  title: Implementation Details
 breaks: Breaking Changes
 repository: Repository
-
