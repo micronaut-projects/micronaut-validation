@@ -87,16 +87,24 @@ final class JavacDeclarationCopies {
         for (AnnotationMirror mirror : nativeElement.element().getAnnotationMirrors()) {
             addName(mirror, names);
             for (AnnotationValue value : mirror.getElementValues().values()) {
-                if (value.getValue() instanceof List<?> values) {
-                    for (Object contained : values) {
-                        if (contained instanceof AnnotationValue containedValue && containedValue.getValue() instanceof AnnotationMirror containedMirror) {
-                            addName(containedMirror, names);
-                        }
-                    }
-                }
+                addContainedNames(value, names);
             }
         }
         return names;
+    }
+
+    /**
+     * Names the annotations a member of an annotation holds, as the value of a repeatable annotation's container.
+     */
+    private static void addContainedNames(AnnotationValue value, Set<String> names) {
+        if (!(value.getValue() instanceof List<?> values)) {
+            return;
+        }
+        for (Object contained : values) {
+            if (contained instanceof AnnotationValue containedValue && containedValue.getValue() instanceof AnnotationMirror containedMirror) {
+                addName(containedMirror, names);
+            }
+        }
     }
 
     private static void addName(AnnotationMirror mirror, Set<String> names) {
