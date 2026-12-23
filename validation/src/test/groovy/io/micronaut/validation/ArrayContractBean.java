@@ -86,4 +86,14 @@ class ArrayContractBean implements ArrayContract {
     public @NotEmpty List<String>[] constrainedLists(String... names) {
         return names.length == 0 ? new List[0] : new List[] {List.of(), List.of(names)};
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public @Size(min = 3) List<String>[] boundedLists(int... sizes) {
+        List<String>[] lists = new List[sizes.length];
+        for (int i = 0; i < sizes.length; i++) {
+            lists[i] = java.util.Collections.nCopies(sizes[i], "a");
+        }
+        return lists;
+    }
 }

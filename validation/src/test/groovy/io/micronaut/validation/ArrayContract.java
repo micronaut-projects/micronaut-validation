@@ -49,4 +49,6 @@ public interface ArrayContract {
     void acceptNonEmptyLists(@NotEmpty java.util.@NotEmpty List<String>[] lists);
 
     java.util.@NotEmpty List<String>[] constrainedLists(String... names);
+
+    java.util.@Size(max = 4) List<String>[] boundedLists(int... sizes);
 }

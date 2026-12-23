@@ -386,6 +386,33 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an override that constrains the array with a repeatable constraint keeps the one it inherits on the list type"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'three lists of one element: the override @Size(min = 3) List<String>[] of java.util.@Size(max = 4) List<String>[]'
+        bean.boundedLists(1, 1, 1).length == 3
+
+        when: 'a list holds five elements'
+        bean.boundedLists(1, 5, 1)
+
+        then: 'it breaks the inherited @Size(max = 4)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 0 and 4']
+        e.message.contains('boundedLists.<return value>[1]')
+
+        when: 'the array holds two lists'
+        bean.boundedLists(1, 1)
+
+        then: 'it breaks the override\'s own @Size(min = 3)'
+        e = thrown(ConstraintViolationException)
+        e.message == "boundedLists.<return value>: size must be between 3 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test an implementation inherits the constraints of array components from the interface"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()

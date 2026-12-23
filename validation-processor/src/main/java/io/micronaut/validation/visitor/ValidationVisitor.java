@@ -406,7 +406,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         try {
             component.annotate(ANN_CASCADE);
             if (!component.isArray()) {
-                copiedFromDeclaration(component.getTypeAnnotationMetadata(), declaration).forEach(component::removeAnnotation);
+                removeCopies(component, declaration);
             }
         } catch (IllegalStateException ex) {
             // workaround Groovy bug
@@ -414,21 +414,71 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     }
 
     /**
+     * Removes from an array's innermost component type the values javac copied to it from the declaration, keeping
+     * those of its own beside them: the {@code @Size(max = 4)} an override {@code @Size(min = 3) List<String>[]} of
+     * {@code java.util.@Size(max = 4) List<String>[]} inherits beside the copy of its {@code @Size(min = 3)}.
+     *
+     * @param component The innermost component type
+     * @param declaration The annotations of the declaration the array is the type of
+     */
+    private static void removeCopies(ClassElement component, AnnotationMetadata declaration) {
+        AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
+        for (String name : validationAnnotationNames(declaration)) {
+            List<? extends AnnotationValue<?>> values = metadata.getAnnotationValuesByName(name);
+            List<AnnotationValue<?>> kept = new ArrayList<>(values);
+            kept.removeAll(declaration.getAnnotationValuesByName(name));
+            if (kept.size() < values.size()) {
+                component.removeAnnotation(name);
+                kept.forEach(component::annotate);
+            }
+        }
+    }
+
+    /**
      * The constraints and {@link jakarta.validation.Valid} of an array's innermost component type that javac copied
-     * from the declaration: those the declaration has with the same values. Where javac copied nothing, as to the
-     * {@code java.util.List} of {@code @Size(min = 2) java.util.@Size(min = 2) List<String>[] names()}, the declaration
-     * is given as empty, and a constraint written on the component type is its own whatever its values. A repeated
-     * constraint is read in its container on both sides.
+     * from the declaration, with no value of the component's own beside the copies: those the declaration has with the
+     * same values. Where javac copied nothing, as to the {@code java.util.List} of
+     * {@code @Size(min = 2) java.util.@Size(min = 2) List<String>[] names()}, the declaration is given as empty, and a
+     * constraint written on the component type is its own whatever its values.
      *
      * @param component The type annotations of the innermost component type
      * @param declaration The annotations of the declaration the array is the type of
      * @return The names of the annotations javac copied
      */
     private static List<String> copiedFromDeclaration(AnnotationMetadata component, AnnotationMetadata declaration) {
-        List<String> names = new ArrayList<>(declaration.getAnnotationNamesByStereotype(ANN_VALID));
-        names.addAll(declaration.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        List<String> names = validationAnnotationNames(declaration);
         // the type annotations do not report hasAnnotation, so compare what each holds
-        names.removeIf(name -> !Objects.equals(component.getAnnotation(name), declaration.getAnnotation(name)));
+        names.removeIf(name -> {
+            List<? extends AnnotationValue<?>> values = component.getAnnotationValuesByName(name);
+            return values.isEmpty() || !declaration.getAnnotationValuesByName(name).containsAll(values);
+        });
+        return names;
+    }
+
+    /**
+     * The values of the constraints and {@link jakarta.validation.Valid} of an array's innermost component type that
+     * javac copied from the declaration: those the declaration has too.
+     *
+     * @param component The type annotations of the innermost component type
+     * @param declaration The annotations of the declaration the array is the type of
+     * @return The values javac copied
+     */
+    private static List<AnnotationValue<?>> copiedValues(AnnotationMetadata component, AnnotationMetadata declaration) {
+        List<AnnotationValue<?>> copied = new ArrayList<>();
+        for (String name : validationAnnotationNames(declaration)) {
+            List<? extends AnnotationValue<?>> declared = declaration.getAnnotationValuesByName(name);
+            for (AnnotationValue<?> value : component.getAnnotationValuesByName(name)) {
+                if (declared.contains(value)) {
+                    copied.add(value);
+                }
+            }
+        }
+        return copied;
+    }
+
+    private static List<String> validationAnnotationNames(AnnotationMetadata metadata) {
+        List<String> names = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+        names.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
         return names;
     }
 
@@ -557,9 +607,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         while (component.isArray() && parentComponent.isArray()) {
             component = component.fromArray();
             parentComponent = parentComponent.fromArray();
-            List<String> copied = parentComponent.isArray()
+            List<AnnotationValue<?>> copied = parentComponent.isArray()
                 ? List.of()
-                : copiedFromDeclaration(parentComponent.getTypeAnnotationMetadata(), parentDeclaration);
+                : copiedValues(parentComponent.getTypeAnnotationMetadata(), parentDeclaration);
             inheritAnnotations(component, component.getTypeAnnotationMetadata(), parentComponent.getTypeAnnotationMetadata(), copied);
         }
         if (!component.isArray() && !parentComponent.isArray() && component.getName().equals(parentComponent.getName())) {
@@ -593,14 +643,13 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * @param element The element
      * @param annotations The annotations of the element
      * @param parentAnnotations The annotations of the parent
-     * @param excluded The names of annotations not to inherit
+     * @param excluded The values not to inherit, javac's copies of the parent's declaration
      */
-    private static void inheritAnnotations(Element element, AnnotationMetadata annotations, AnnotationMetadata parentAnnotations, List<String> excluded) {
+    private static void inheritAnnotations(Element element, AnnotationMetadata annotations, AnnotationMetadata parentAnnotations, List<AnnotationValue<?>> excluded) {
         Stream.concat(
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_CONSTRAINT).stream(),
                 parentAnnotations.getAnnotationNamesByStereotype(ANN_VALID).stream()
             )
-            .filter(name -> !excluded.contains(name))
             .forEach(name -> {
                 // the type annotations do not report hasAnnotation, so look for the values
                 List<? extends AnnotationValue<?>> own = annotations.getAnnotationValuesByName(name);
@@ -608,7 +657,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                     return;
                 }
                 for (AnnotationValue<?> value : parentAnnotations.getAnnotationValuesByName(name)) {
-                    if (!own.contains(value)) {
+                    if (!own.contains(value) && !excluded.contains(value)) {
                         try {
                             element.annotate(value);
                         } catch (IllegalStateException ex) {
