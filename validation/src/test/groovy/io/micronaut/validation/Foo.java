@@ -20,6 +20,7 @@ import jakarta.inject.Singleton;
 
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Digits;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.NotNull;
@@ -89,6 +90,44 @@ public class Foo {
 
     public List<@NotEmpty String @NotEmpty []> validateNonEmptyNames(String... names) {
         return Collections.singletonList(names);
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) List<@NotBlank String>[] validateSizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[] validateExplicitlySizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @Size(min = 2) java.util.@Size(min = 2) List<@NotBlank String>[] validateEquallySizedNameLists(String... names) {
+        List<String>[] lists = new List[names.length];
+        for (int i = 0; i < names.length; i++) {
+            lists[i] = List.of(names[i]);
+        }
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public @NotEmpty java.util.@NotEmpty List<String>[] validateNonEmptyNameLists(String... names) {
+        List<String>[] lists = new List[] {List.of(), List.of(names)};
+        return lists;
+    }
+
+    @SuppressWarnings("unchecked")
+    public List<@NotBlank String>[][] validateNameLists(String... names) {
+        return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }
 
     public @Size(min = 2) @NonBlankElement String[] validateNonBlankNames(String... names) {

@@ -15,6 +15,7 @@ builtInConstraints:
   title: Built-In Constraints
 compileTimeValidation:
   title: Validating Annotations at Compile Time
+devMode: Development Mode Reloading
 breaks: Breaking Changes
 repository: Repository
 
