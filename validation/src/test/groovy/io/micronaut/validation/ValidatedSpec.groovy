@@ -1047,4 +1047,60 @@ class ValidatedSpec extends Specification {
         @Max(10L)
         Integer count = 0
     }
+
+    def "test a declaration constraint javac copied to an array's component does not apply to its elements when the component has a type use constraint of its own"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'the names of @Size(min = 2) @NonBlankElement String[] may be shorter than 2'
+        foo.validateNonBlankNames("a", "b") == ["a", "b"] as String[]
+
+        when: 'a name is blank'
+        foo.validateNonBlankNames("a", "")
+
+        then: 'only the element constraint fails'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateNonBlankNames.<return value>[1]<array element>: must not be blank"
+
+        when: 'the array is too short'
+        foo.validateNonBlankNames("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateNonBlankNames.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a declaration constraint javac copied to an array's component does not apply to the elements of its rows"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'the rows of @Size(min = 2) String[] @NotNull [] may hold short strings'
+        foo.validateSizedRows(["x"] as String[], ["x"] as String[]).length == 2
+
+        when: 'a row is null'
+        foo.validateSizedRows(["x"] as String[], null)
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateSizedRows.<return value>[1]<array element>: must not be null"
+
+        when: 'there are too few rows'
+        foo.validateSizedRows(["x"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateSizedRows.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
 }

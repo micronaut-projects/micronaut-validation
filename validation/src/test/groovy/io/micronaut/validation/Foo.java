@@ -129,6 +129,14 @@ public class Foo {
     public List<@NotBlank String>[][] validateNameLists(String... names) {
         return new List[][] {new List[] {List.of("a")}, new List[] {List.of("b"), List.of(names)}};
     }
+
+    public @Size(min = 2) @NonBlankElement String[] validateNonBlankNames(String... names) {
+        return names;
+    }
+
+    public @Size(min = 2) String[] @NotNull [] validateSizedRows(String[]... rows) {
+        return rows;
+    }
 }
 
 @Introspected
