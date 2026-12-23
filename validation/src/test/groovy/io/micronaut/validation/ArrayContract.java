@@ -47,4 +47,6 @@ public interface ArrayContract {
     @NotEmpty java.util.@NotEmpty List<String>[] nonEmptyLists(String... names);
 
     void acceptNonEmptyLists(@NotEmpty java.util.@NotEmpty List<String>[] lists);
+
+    java.util.@NotEmpty List<String>[] constrainedLists(String... names);
 }

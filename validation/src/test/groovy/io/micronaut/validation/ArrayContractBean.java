@@ -16,6 +16,7 @@
 package io.micronaut.validation;
 
 import jakarta.inject.Singleton;
+import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 
@@ -78,5 +79,11 @@ class ArrayContractBean implements ArrayContract {
 
     @Override
     public void acceptNonEmptyLists(List<String>[] lists) {
+    }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public @NotEmpty List<String>[] constrainedLists(String... names) {
+        return names.length == 0 ? new List[0] : new List[] {List.of(), List.of(names)};
     }
 }

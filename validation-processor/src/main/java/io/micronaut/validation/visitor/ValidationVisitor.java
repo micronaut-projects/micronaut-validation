@@ -181,7 +181,85 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             return AnnotationMetadata.EMPTY_METADATA;
         }
         Set<String> written = JavacDeclarationCopies.writtenAnnotations(element);
-        return written == null ? declaration : new WrittenDeclaration(declaration, written);
+        if (written == null) {
+            return declaration;
+        }
+        Set<String> copies = new HashSet<>(written);
+        copies.removeAll(inheritedComponentAnnotations(element, declaration, context));
+        return new WrittenDeclaration(declaration, copies);
+    }
+
+    /**
+     * The annotations of a declaration that the innermost component type of an array an element overrides has as
+     * its own, with the same values: the {@code @NotEmpty} of an override {@code @NotEmpty List<String>[] lists()}
+     * of {@code java.util.@NotEmpty List<String>[] lists()}. javac copied the override's to its component type, where
+     * the copy stands for the inherited one too, as in {@code @NotEmpty java.util.@NotEmpty List<String>[]}.
+     *
+     * @param element The method, for its return type, or the parameter
+     * @param declaration The annotations of the declaration
+     * @param context The visitor context
+     * @return The names of the annotations that are the overridden component's own
+     */
+    private static Set<String> inheritedComponentAnnotations(Element element, AnnotationMetadata declaration, VisitorContext context) {
+        Set<String> names = new HashSet<>();
+        if (element instanceof MethodElement method) {
+            for (MethodElement parent : method.getOverriddenMethods()) {
+                addOwnComponentAnnotations(method.getReturnType(), parent, parent.getReturnType(), parent.getMethodAnnotationMetadata(), declaration, context, names);
+            }
+        } else if (element instanceof ParameterElement parameter) {
+            MethodElement method = parameter.getMethodElement();
+            int index = parameterIndex(method, parameter);
+            for (MethodElement parent : method.getOverriddenMethods()) {
+                ParameterElement[] parentParameters = parent.getParameters();
+                if (index >= 0 && index < parentParameters.length) {
+                    ParameterElement parentParameter = parentParameters[index];
+                    addOwnComponentAnnotations(typeUse(parameter), parentParameter, typeUse(parentParameter), parentParameter.getAnnotationMetadata(), declaration, context, names);
+                }
+            }
+        }
+        return names;
+    }
+
+    private static int parameterIndex(MethodElement method, ParameterElement parameter) {
+        ParameterElement[] parameters = method.getParameters();
+        for (int i = 0; i < parameters.length; i++) {
+            if (parameters[i].getName().equals(parameter.getName())) {
+                return i;
+            }
+        }
+        return -1;
+    }
+
+    /**
+     * Adds the names of the annotations of a declaration that the innermost component type of the array it
+     * overrides has as its own, with the same values, when the arrays have as many dimensions.
+     *
+     * @param type The array type of the override
+     * @param parentElement The method or parameter overridden
+     * @param parentType Its array type
+     * @param parentDeclaration The annotations of its declaration
+     * @param declaration The annotations of the override's declaration
+     * @param context The visitor context
+     * @param names The names to add to
+     */
+    private static void addOwnComponentAnnotations(ClassElement type, Element parentElement, ClassElement parentType, AnnotationMetadata parentDeclaration,
+                                                   AnnotationMetadata declaration, VisitorContext context, Set<String> names) {
+        if (!type.isArray() || !parentType.isArray() || type.getArrayDimensions() != parentType.getArrayDimensions()) {
+            return;
+        }
+        ClassElement component = parentType;
+        while (component.isArray()) {
+            component = component.fromArray();
+        }
+        AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
+        List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
+        own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
+        own.removeAll(copiedFromDeclaration(metadata, copiedDeclaration(parentElement, parentDeclaration, context)));
+        for (String name : own) {
+            if (Objects.equals(metadata.getAnnotation(name), declaration.getAnnotation(name))) {
+                names.add(name);
+            }
+        }
     }
 
     private boolean returnTypeRequiresValidation(MethodElement e, boolean requireOnConstraint) {

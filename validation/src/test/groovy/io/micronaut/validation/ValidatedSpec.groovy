@@ -362,6 +362,30 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an override that constrains the array keeps the constraint it inherits on the list type"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        when: 'an empty list first in a nonempty array: the override @NotEmpty List<String>[] of java.util.@NotEmpty List<String>[]'
+        bean.constrainedLists("a")
+
+        then: 'the empty list breaks the inherited @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('constrainedLists.<return value>[0]')
+
+        when: 'the array is empty'
+        bean.constrainedLists()
+
+        then: 'it breaks the override\'s own @NotEmpty'
+        e = thrown(ConstraintViolationException)
+        e.message == "constrainedLists.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test an implementation inherits the constraints of array components from the interface"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
