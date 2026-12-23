@@ -3,7 +3,7 @@ You can validate methods of any class declared as a Micronaut bean by applying `
 .Validating Methods
 snippet::io.micronaut.docs.validation.PersonService[tags="imports,class",indent=0]
 
-[.lang-java.lang-kotlin.lang-groovy]
+[.lang-java.lang-kotlin.lang-groovy.lang-scala]
 --
 The above example declares that the `@NotBlank` annotation will be validated when invoking the `sayHello` method.
 --
@@ -14,6 +14,11 @@ The above example declares that the `NotBlank` constraint will be validated when
 --
 
 WARNING: If you use Kotlin, the class and method must be declared `open` so Micronaut can create a compile-time subclass. Alternatively you can annotate the class with ann:validation.Validated[] and configure the Kotlin `all-open` plugin to open classes annotated with this type. See the https://kotlinlang.org/docs/reference/compiler-plugins.html[Compiler plugins] section.
+
+[.lang-scala]
+--
+WARNING: In Scala, a class with validated methods and the methods themselves must not be `final`, so that Micronaut can create a compile-time subclass.
+--
 
 A `jakarta.validation.ConstraintViolationException` is thrown if a validation error occurs. For example:
 
