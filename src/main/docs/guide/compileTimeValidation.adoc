@@ -8,7 +8,11 @@ For example consider the following annotation:
 .Annotation Validation
 snippet::io.micronaut.docs.validation.custom.TimeOff[tags="imports,class", indent="0"]
 
+[.lang-java.lang-kotlin.lang-groovy.lang-python]
 If you attempt to use `@TimeOff(duration="junk")` in your source, Micronaut will fail compilation due to the `duration` value violating the `DurationPattern` constraint.
+
+[.lang-typescript]
+The validators of `DurationPattern` above are written in TypeScript and do not run in the compiler, so the build does not check the `duration` of a `@TimeOff`.
 
 NOTE: If `duration` is a property placeholder such as `@TimeOff(duration="${my.value}")`, validation is deferred until runtime.
 

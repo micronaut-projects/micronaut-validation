@@ -36,4 +36,18 @@ export class DurationPatternValidatorSpec {
         Assertions.assertEquals("invalid duration (toDurationJunk), additional custom message", messages.get("startHolidayBetween.toDuration"));
     }
     // end::test[]
+
+    @Test
+    testDurationThatHasSeveralUnits(): void {
+        Assertions.assertEquals("Person Fred is off on holiday for 90 minutes", this.holidayService.startHoliday("Fred", "PT1H30M"));
+    }
+
+    @Test
+    testDurationThatCannotBeParsed(): void {
+        const exception = Assertions.assertThrows(ConstraintViolationException, () =>
+            this.holidayService.startHoliday("Fred", "P1H")
+        );
+
+        Assertions.assertEquals("startHoliday.duration: invalid duration (P1H), additional custom message", exception.getMessage());
+    }
 }

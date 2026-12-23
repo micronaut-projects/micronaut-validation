@@ -32,6 +32,12 @@ export class ConstraintValidatorBeansSpec {
     testConstraintThatIsRepeated(): void {
         Assertions.assertEquals("PT5M", this.service.byRepeated("PT5M"));
 
-        Assertions.assertThrows(ConstraintViolationException, () => this.service.byRepeated("junk"));
+        const exception = Assertions.assertThrows(ConstraintViolationException, () => this.service.byRepeated("junk"));
+
+        const templates: string[] = [];
+        for (const violation of exception.getConstraintViolations()) {
+            templates.push(violation.getConstraintDescriptor().getMessageTemplate());
+        }
+        Assertions.assertEquals("another message, invalid duration ({validatedValue})", templates.sort().join(", "));
     }
 }
