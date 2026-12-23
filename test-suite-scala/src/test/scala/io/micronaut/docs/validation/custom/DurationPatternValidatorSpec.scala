@@ -34,6 +34,13 @@ class DurationPatternValidatorSpec:
     val services = ServiceLoader.load(classOf[ConstraintValidator[?, ?]]).asScala
     assertTrue(services.exists(_.isInstanceOf[DurationPatternValidator]))
 
+  @Test
+  def testOnlyParseableDurationsAreValid(): Unit =
+    assertEquals("Person Fred is off on holiday for 90 minutes", holidayService.startHoliday("Fred", "PT1H30M"))
+
+    // Hours need the T prefix
+    assertThrows(classOf[ConstraintViolationException], () => holidayService.startHoliday("Fred", "P1H"))
+
   // tag::test[]
   @Inject
   var holidayService: HolidayService = uninitialized

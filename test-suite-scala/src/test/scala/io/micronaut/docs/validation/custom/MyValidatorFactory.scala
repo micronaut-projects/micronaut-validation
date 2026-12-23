@@ -19,6 +19,9 @@ package io.micronaut.docs.validation.custom
 import io.micronaut.context.annotation.Factory
 import io.micronaut.validation.validator.constraints.ConstraintValidator
 import jakarta.inject.Singleton
+
+import java.time.Duration
+import scala.util.Try
 // end::imports[]
 
 // tag::class[]
@@ -29,5 +32,5 @@ class MyValidatorFactory:
   def durationPatternValidator(): ConstraintValidator[DurationPattern, Object] =
     (value, _, context) =>
       context.messageTemplate("invalid duration ({validatedValue}), additional custom message") // <1>
-      Option(value).forall(_.toString.matches("""^PT?[\d]+[SMHD]{1}$"""))
+      Option(value).forall(v => Try(Duration.parse(v.toString)).isSuccess)
 // end::class[]
