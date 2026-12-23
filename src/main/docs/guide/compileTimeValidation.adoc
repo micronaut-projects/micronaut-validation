@@ -2,6 +2,9 @@ Micronaut Validation validates annotation elements at compile time with `microna
 
 dependency:micronaut-validation-processor[groupId="io.micronaut.validation",scope="annotationProcessor"]
 
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-validation-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application].
+
 Micronaut Validation will, at compile time, validate annotation values that are themselves annotated with `jakarta.validation`.
 For example consider the following annotation:
 
