@@ -28,6 +28,13 @@ import io.micronaut.inject.ast.Element;
 import io.micronaut.inject.visitor.VisitorContext;
 import org.jspecify.annotations.Nullable;
 
+import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.AnnotationValue;
+import javax.lang.model.element.TypeElement;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
+
 import javax.annotation.processing.ProcessingEnvironment;
 import java.lang.reflect.Field;
 
@@ -62,6 +69,48 @@ final class JavacDeclarationCopies {
         Trees trees = trees(javaContext.getProcessingEnv());
         Tree type = trees != null ? declaredType(trees.getTree(nativeElement.element())) : null;
         return type == null || !isWrittenWithAnnotations(innermostComponent(type));
+    }
+
+    /**
+     * The names of the annotations written on a declaration, the only ones javac copies to the innermost component
+     * type of its array type: not those Micronaut adds from the method it overrides. The annotations a repeatable
+     * annotation's container holds are named as well as the container. None where the element is not javac's.
+     *
+     * @param element The method, for its return type, the parameter or the field
+     * @return The names of the annotations written on it, if known
+     */
+    static @Nullable Set<String> writtenAnnotations(Element element) {
+        if (!(element.getNativeType() instanceof JavaNativeElement nativeElement)) {
+            return null;
+        }
+        Set<String> names = new HashSet<>();
+        for (AnnotationMirror mirror : nativeElement.element().getAnnotationMirrors()) {
+            addName(mirror, names);
+            for (AnnotationValue value : mirror.getElementValues().values()) {
+                addContainedNames(value, names);
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Names the annotations a member of an annotation holds, as the value of a repeatable annotation's container.
+     */
+    private static void addContainedNames(AnnotationValue value, Set<String> names) {
+        if (!(value.getValue() instanceof List<?> values)) {
+            return;
+        }
+        for (Object contained : values) {
+            if (contained instanceof AnnotationValue containedValue && containedValue.getValue() instanceof AnnotationMirror containedMirror) {
+                addName(containedMirror, names);
+            }
+        }
+    }
+
+    private static void addName(AnnotationMirror mirror, Set<String> names) {
+        if (mirror.getAnnotationType().asElement() instanceof TypeElement type) {
+            names.add(type.getQualifiedName().toString());
+        }
     }
 
     private static @Nullable Tree declaredType(@Nullable Tree declaration) {
