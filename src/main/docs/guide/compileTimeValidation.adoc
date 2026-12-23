@@ -2,20 +2,30 @@ Micronaut Validation validates annotation elements at compile time with `microna
 
 dependency:micronaut-validation-processor[groupId="io.micronaut.validation",scope="annotationProcessor"]
 
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-validation-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application].
+
 Micronaut Validation will, at compile time, validate annotation values that are themselves annotated with `jakarta.validation`.
 For example consider the following annotation:
 
 .Annotation Validation
 snippet::io.micronaut.docs.validation.custom.TimeOff[tags="imports,class", indent="0"]
 
+[.lang-java.lang-kotlin.lang-groovy.lang-python]
 If you attempt to use `@TimeOff(duration="junk")` in your source, Micronaut will fail compilation due to the `duration` value violating the `DurationPattern` constraint.
+
+[.lang-typescript]
+The validators of `DurationPattern` above are written in TypeScript and do not run in the compiler, so the build does not check the `duration` of a `@TimeOff`.
 
 NOTE: If `duration` is a property placeholder such as `@TimeOff(duration="${my.value}")`, validation is deferred until runtime.
 
 Note that to use a custom `ConstraintValidator` at compile time you must instead define the validator as a class:
 
 .Example Constraint Validator
-snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0"]
+snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0", languages="java,groovy,kotlin,python"]
+
+[.lang-typescript]
+NOTE: No JavaScript runs in the compiler, so a validator that the build runs is written in Java. So is one that is named in `validatedBy` without being a bean.
 
 Additionally:
 

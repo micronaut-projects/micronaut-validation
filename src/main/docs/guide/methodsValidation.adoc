@@ -3,7 +3,7 @@ You can validate methods of any class declared as a Micronaut bean by applying `
 .Validating Methods
 snippet::io.micronaut.docs.validation.PersonService[tags="imports,class",indent=0]
 
-[.lang-java.lang-kotlin.lang-groovy]
+[.lang-java.lang-kotlin.lang-groovy.lang-typescript]
 --
 The above example declares that the `@NotBlank` annotation will be validated when invoking the `sayHello` method.
 --

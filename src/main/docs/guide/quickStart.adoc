@@ -2,6 +2,9 @@ To use the Micronaut’s validation capabilities you must have the validation de
 
 dependency:micronaut-validation-processor[scope="annotationProcessor",groupId="io.micronaut.validation"]
 
+[.lang-typescript]
+NOTE: For TypeScript, put `micronaut-validation-processor` on the classpath of the TypeScript compile tool instead, see https://docs.micronaut.io/latest/guide/#tsBuilding[Building an Application].
+
 dependency:micronaut-validation[groupId="io.micronaut.validation"]
 
 You can validate types, fields and parameters by applying `jakarta.validation` annotations to arguments. The `jakarta.validation-api` library exposes those annotations, but it unnecessary to specify it as a direct dependency. It is included transitively when using `micronaut-validation`.
