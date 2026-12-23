@@ -43,4 +43,8 @@ public interface ArrayContract {
     java.lang.@NotNull Object @NotEmpty [] objectArrays(String[]... rows);
 
     Cloneable @NotEmpty [] cloneableRows(String[]... rows);
+
+    @NotEmpty java.util.@NotEmpty List<String>[] nonEmptyLists(String... names);
+
+    void acceptNonEmptyLists(@NotEmpty java.util.@NotEmpty List<String>[] lists);
 }

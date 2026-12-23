@@ -187,6 +187,50 @@ abstract class AbstractTest {
         anns.get(0).intValue("min").get() == 2
     }
 
+    void "test a constraint written on the component type of an array with the declaration's values is inherited onto the component"() {
+        given:
+        def definition = buildBeanDefinition('test.Test', '''
+package test;
+
+import java.util.List;
+
+import jakarta.validation.constraints.NotEmpty;
+
+@jakarta.inject.Singleton
+class Test implements TestBase {
+    @Override
+    public List<String>[] lists() {
+        return null;
+    }
+
+    @Override
+    public void acceptLists(List<String>[] lists) {
+    }
+}
+
+interface TestBase {
+    @io.micronaut.context.annotation.Executable
+    @NotEmpty java.util.@NotEmpty List<String>[] lists();
+
+    @io.micronaut.context.annotation.Executable
+    void acceptLists(@NotEmpty java.util.@NotEmpty List<String>[] lists);
+}
+''')
+        when:
+        def lists = definition.getRequiredMethod("lists").returnType.asArgument()
+        def acceptLists = definition.getRequiredMethod("acceptLists", List[]).arguments[0]
+
+        then: 'the second @NotEmpty applies to each list'
+        lists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        lists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        acceptLists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        acceptLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'the first to the array'
+        definition.getRequiredMethod("lists").annotationMetadata.hasStereotype(NotEmpty)
+        acceptLists.annotationMetadata.hasStereotype(NotEmpty)
+    }
+
     void "test constraints of array components inherit onto the components, not onto the array"() {
         given:
         def definition = buildBeanDefinition('test.Test','''

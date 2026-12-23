@@ -69,4 +69,14 @@ class ArrayContractBean implements ArrayContract {
     public String[][] cloneableRows(String[]... rows) {
         return rows;
     }
+
+    @Override
+    @SuppressWarnings("unchecked")
+    public List<String>[] nonEmptyLists(String... names) {
+        return new List[] {List.of(), List.of(names)};
+    }
+
+    @Override
+    public void acceptNonEmptyLists(List<String>[] lists) {
+    }
 }

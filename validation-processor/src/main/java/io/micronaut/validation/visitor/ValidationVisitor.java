@@ -16,10 +16,12 @@
 package io.micronaut.validation.visitor;
 
 import io.micronaut.core.annotation.AnnotationMetadata;
+import io.micronaut.core.annotation.AnnotationMetadataDelegate;
 import io.micronaut.core.annotation.AnnotationValue;
 import io.micronaut.core.annotation.Internal;
 import io.micronaut.core.annotation.Introspected;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import io.micronaut.core.annotation.Vetoed;
 import io.micronaut.inject.annotation.AnnotationMetadataHierarchy;
 import io.micronaut.inject.ast.ClassElement;
@@ -113,7 +115,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             return;
         }
 
-        element.getOverriddenMethods().forEach(m -> inheritAnnotationsForMethod(element, m));
+        element.getOverriddenMethods().forEach(m -> inheritAnnotationsForMethod(element, m, context));
 
         boolean isPrivate = element.isPrivate();
         boolean isAbstract = element.getOwningType().isInterface() || element.getOwningType().isAbstract();
@@ -159,7 +161,10 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     /**
      * The annotations of a declaration that javac may have copied to the innermost component type of its array
      * type: none where javac copied none, as for a component type written as a qualified name, whose annotations
-     * are its own whatever their values.
+     * are its own whatever their values, and otherwise only those written on the declaration. An override is given
+     * the annotations of the method it overrides, as the {@code @NotEmpty} of an unannotated override of
+     * {@code @NotEmpty java.util.@NotEmpty List<String>[] lists()}, but javac copied none of them to its component
+     * type, which inherits the overridden component's own.
      *
      * @param element The method, for its return type, the parameter or the field
      * @param declaration The annotations of the declaration
@@ -169,10 +174,14 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     private static AnnotationMetadata copiedDeclaration(Element element, AnnotationMetadata declaration, VisitorContext context) {
         // a declaration with neither a constraint nor @Valid has nothing to remove from the component
         boolean validated = declaration.hasStereotype(ANN_CONSTRAINT) || declaration.hasStereotype(ANN_VALID);
-        if (validated && context.getLanguage() == VisitorContext.Language.JAVA && !JavacDeclarationCopies.copiedToComponent(element, context)) {
+        if (!validated || context.getLanguage() != VisitorContext.Language.JAVA) {
+            return declaration;
+        }
+        if (!JavacDeclarationCopies.copiedToComponent(element, context)) {
             return AnnotationMetadata.EMPTY_METADATA;
         }
-        return declaration;
+        Set<String> written = JavacDeclarationCopies.writtenAnnotations(element);
+        return written == null ? declaration : new WrittenDeclaration(declaration, written);
     }
 
     private boolean returnTypeRequiresValidation(MethodElement e, boolean requireOnConstraint) {
@@ -362,15 +371,25 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     /**
      * Method that makes sure that all the annotations are inherited from parent.
      * In particular, type arguments annotations are not inherited by default.
+     * <p>
+     * Of the parent's declarations only what javac may have copied to an array's innermost component type is given,
+     * as {@link #copiedDeclaration} reads it from the parent's source, so that a constraint written on the component
+     * type itself with the declaration's values, as the second {@code @NotEmpty} of
+     * {@code @NotEmpty java.util.@NotEmpty List<String>[]}, is inherited too.
+     *
+     * @param method The method
+     * @param parent The method it overrides
+     * @param context The visitor context
      */
-    private void inheritAnnotationsForMethod(MethodElement method, MethodElement parent) {
+    private void inheritAnnotationsForMethod(MethodElement method, MethodElement parent, VisitorContext context) {
         ParameterElement[] methodParameters = method.getParameters();
         ParameterElement[] parentParameters = parent.getParameters();
 
         for (int i = 0; i < methodParameters.length; ++i) {
-            inheritAnnotationsForParameter(methodParameters[i], parentParameters[i], parentParameters[i].getAnnotationMetadata());
+            ParameterElement parentParameter = parentParameters[i];
+            inheritAnnotationsForParameter(methodParameters[i], parentParameter, copiedDeclaration(parentParameter, parentParameter.getAnnotationMetadata(), context));
         }
-        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType(), parent.getMethodAnnotationMetadata());
+        inheritAnnotationsForParameter(method.getReturnType(), parent.getReturnType(), copiedDeclaration(parent, parent.getMethodAnnotationMetadata(), context));
     }
 
     /**
@@ -520,5 +539,29 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                     }
                 }
             });
+    }
+
+    /**
+     * The annotations of a declaration that are written on it, which are those {@link #copiedFromDeclaration} reads
+     * by stereotype.
+     */
+    private static final class WrittenDeclaration implements AnnotationMetadataDelegate {
+        private final AnnotationMetadata declaration;
+        private final Set<String> written;
+
+        WrittenDeclaration(AnnotationMetadata declaration, Set<String> written) {
+            this.declaration = declaration;
+            this.written = written;
+        }
+
+        @Override
+        public AnnotationMetadata getAnnotationMetadata() {
+            return declaration;
+        }
+
+        @Override
+        public @NonNull List<String> getAnnotationNamesByStereotype(@Nullable String stereotype) {
+            return declaration.getAnnotationNamesByStereotype(stereotype).stream().filter(written::contains).toList();
+        }
     }
 }
