@@ -70,8 +70,20 @@
 </thead>
 <tbody>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.conversion-service</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/core/convert/ConversionService.html">ConversionService</a></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.bean-introspector</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/core/beans/BeanIntrospector.html">BeanIntrospector</a></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.clock-provider</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.ClockProvider</p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.constraint-validator-factory</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/validation/validator/constraints/InternalConstraintValidatorFactory.html">InternalConstraintValidatorFactory</a></p></td>
 <td class="tableblock halign-left valign-top"></td>
 <td class="tableblock halign-left valign-top"></td>
 </tr>
@@ -82,8 +94,26 @@
 <td class="tableblock halign-left valign-top"></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.constraint-validator-factory</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/validation/validator/constraints/InternalConstraintValidatorFactory.html">InternalConstraintValidatorFactory</a></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.conversion-service</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/core/convert/ConversionService.html">ConversionService</a></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-clock-provider</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.ClockProvider</p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-message-interpolator</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.MessageInterpolator</p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-traversable-resolver</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.TraversableResolver</p></td>
 <td class="tableblock halign-left valign-top"></td>
 <td class="tableblock halign-left valign-top"></td>
 </tr>
@@ -91,6 +121,18 @@
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.enabled</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">boolean</p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">Sets whether Micronaut&#8217;s validator is enabled.</p></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.execution-handle-locator</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/context/ExecutionHandleLocator.html">ExecutionHandleLocator</a></p></td>
+<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"></td>
+</tr>
+<tr>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.message-interpolator</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.MessageInterpolator</p></td>
+<td class="tableblock halign-left valign-top"></td>
 <td class="tableblock halign-left valign-top"></td>
 </tr>
 <tr>
@@ -102,57 +144,15 @@
 <td class="tableblock halign-left valign-top"></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.value-extractor-registry</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/validation/validator/extractors/ValueExtractorRegistry.html">ValueExtractorRegistry</a></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">Registry of value extractors.</p></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.clock-provider</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.ClockProvider</p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-clock-provider</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.ClockProvider</p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-traversable-resolver</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.TraversableResolver</p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
 <td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.traversable-resolver</code></p></td>
 <td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.TraversableResolver</p></td>
 <td class="tableblock halign-left valign-top"></td>
 <td class="tableblock halign-left valign-top"></td>
 </tr>
 <tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.message-interpolator</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.MessageInterpolator</p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.default-message-interpolator</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock">jakarta.validation.MessageInterpolator</p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.execution-handle-locator</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/context/ExecutionHandleLocator.html">ExecutionHandleLocator</a></p></td>
-<td class="tableblock halign-left valign-top"></td>
-<td class="tableblock halign-left valign-top"></td>
-</tr>
-<tr>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.bean-introspector</code></p></td>
-<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/core/beans/BeanIntrospector.html">BeanIntrospector</a></p></td>
-<td class="tableblock halign-left valign-top"></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><code>micronaut.validator.value-extractor-registry</code></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock"><a href="../api/io/micronaut/validation/validator/extractors/ValueExtractorRegistry.html">ValueExtractorRegistry</a></p></td>
+<td class="tableblock halign-left valign-top"><p class="tableblock">Registry of value extractors.</p></td>
 <td class="tableblock halign-left valign-top"></td>
 </tr>
 </tbody>
