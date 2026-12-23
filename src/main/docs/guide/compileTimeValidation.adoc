@@ -15,7 +15,10 @@ NOTE: If `duration` is a property placeholder such as `@TimeOff(duration="${my.v
 Note that to use a custom `ConstraintValidator` at compile time you must instead define the validator as a class:
 
 .Example Constraint Validator
-snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0"]
+snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0", languages="java,groovy,kotlin,python"]
+
+[.lang-typescript]
+NOTE: No JavaScript runs in the compiler, so a validator that the build runs is written in Java. So is one that is named in `validatedBy` without being a bean.
 
 Additionally:
 

@@ -7,6 +7,9 @@ TIP: The {coreDocsUrl}core/annotation/Introspected[@Introspected] annotation can
 
 The above example defines a `Person` class that has two properties (`name` and `age`) that have constraints applied. Note that in Java the annotations can be on the field or the getter, with Kotlin data classes, the annotation should target the field, and in Python the constraints are declared on the attributes of a `dataclass` with `typing.Annotated`.
 
+[.lang-typescript]
+In TypeScript the constraints are decorators on a field or on the constructor parameter that declares it.
+
 To validate the class manually, inject an instance of api:validation.validator.Validator[]:
 
 .Manual Validation Example
@@ -30,18 +33,24 @@ snippet::io.micronaut.docs.validation.pojo.PersonServiceSpec[tags="validate-serv
 <1> A validated method is invoked
 <2> The constraint violations are verified
 
+[.lang-java.lang-kotlin.lang-groovy.lang-python]
+--
 You can validate values of Java iterables, like `List`, `Set` and `Map` by defining validation annotations on generic parameters.
 
 .Iterables Validation Example
 
-snippet::io.micronaut.docs.validation.iterable.BookInfoService[tags="validate-iterables",indent="0"]
+snippet::io.micronaut.docs.validation.iterable.BookInfoService[tags="validate-iterables",indent="0",languages="java,groovy,kotlin,python"]
 
 <1> List items will be validated with given annotation
 <2> Both keys and values of Map will be validated
 
-snippet::io.micronaut.docs.validation.iterable.BookInfoSpec[tags="validate-iterables",indent="0"]
+snippet::io.micronaut.docs.validation.iterable.BookInfoSpec[tags="validate-iterables",indent="0",languages="java,groovy,kotlin,python"]
 
 <1> The violation on the 1-st index in List
 <2> The violation was found in Map's key
 
 NOTE: This feature is not yet supported in Groovy and Kotlin
+--
+
+[.lang-typescript]
+NOTE: TypeScript takes no decorator on a type argument, so constraints on the elements of an array or a `Map` cannot be declared.

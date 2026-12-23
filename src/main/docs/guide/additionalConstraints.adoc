@@ -12,6 +12,11 @@ snippet::io.micronaut.docs.validation.custom.DurationPattern[tags="imports,class
 NOTE: In Python an annotation is a function that returns a decorator; its parameters are the annotation members. Since the annotation references the validator class in `validatedBy`, the validator declares the annotation type argument as a forward reference (`ConstraintValidator["DurationPattern", object]`) with the import guarded by `typing.TYPE_CHECKING` to avoid a circular import.
 --
 
+[.lang-typescript]
+--
+NOTE: In TypeScript an annotation is a constant made by `annotation` from the `micronaut` module, which takes a class of the annotation members. There are no inner annotations, so the annotation that holds repeated ones is a constant of its own, declared first and named in `@Repeatable`.
+--
+
 TIP: You can add messages and message bundles using the {coreDocsUrl}context/MessageSource[MessageSource] and {coreDocsUrl}context/i18n/ResourceBundleMessageSource[ResourceBundleMessageSource] classes. See {guideUrl}#bundle[Resource Bundles] documentation.
 
 NOTE: A constraint with an empty `validatedBy = {}` will use the bean context to find a bean of api:validation.validator.constraints.ConstraintValidator[] with a generic value of your annotation, or it's possible to set `validatedBy = MyConstraintValidator.class` and in this case the validator can be an introspected bean or a simple bean in loaded from the bean context.
