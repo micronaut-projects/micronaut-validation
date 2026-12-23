@@ -15,8 +15,6 @@ dependencies {
     testRuntimeOnly libs.micronaut.runtime.scala
 
     testImplementation mn.micronaut.inject
-    // The Scala compiler resolves the supertypes of the validation interceptor, which javac does not
-    testCompileOnly mn.micronaut.aop
     testImplementation libs.managed.validation
 
     testImplementation projects.micronautValidation
@@ -26,10 +24,11 @@ dependencies {
     testRuntimeOnly mnTest.junit.jupiter.engine
 }
 
-// Type element visitors are found through META-INF/services. By default the compile classpath holds the classes
-// directories of other projects, which do not contain those files, so ask for the jars.
+// The compiler plugin runs processors from the compile classpath, so they need their runtime dependencies there, and
+// jars rather than classes directories, because they are found through META-INF/services
 configurations.named('testCompileClasspath') {
     attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
         attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements, LibraryElements.JAR))
     }
 }
