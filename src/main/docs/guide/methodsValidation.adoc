@@ -8,7 +8,7 @@ snippet::io.micronaut.docs.validation.PersonService[tags="imports,class",indent=
 The above example declares that the `@NotBlank` annotation will be validated when invoking the `sayHello` method.
 --
 
-[.lang-python]
+[.multi-language-text.lang-python]
 --
 The above example declares that the `NotBlank` constraint will be validated when invoking the `say_hello` method. Constraints on parameters are declared with `typing.Annotated`.
 --
