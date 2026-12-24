@@ -2,7 +2,7 @@ To use the Micronaut’s validation capabilities you must have the validation de
 
 dependency:micronaut-validation-processor[scope="annotationProcessor",groupId="io.micronaut.validation"]
 
-[.lang-scala]
+[.multi-language-text.lang-scala]
 --
 NOTE: For Scala, add `micronaut-validation-processor` to the compile classpath, for example with the `compileOnly` configuration in Gradle. The Micronaut compiler plugin for Scala loads processors from there instead of from an annotation processor path.
 --

@@ -12,7 +12,7 @@ snippet::io.micronaut.docs.validation.custom.DurationPattern[tags="imports,class
 NOTE: In Python an annotation is a function that returns a decorator; its parameters are the annotation members. Since the annotation references the validator class in `validatedBy`, the validator declares the annotation type argument as a forward reference (`ConstraintValidator["DurationPattern", object]`) with the import guarded by `typing.TYPE_CHECKING` to avoid a circular import.
 --
 
-[.lang-scala]
+[.multi-language-text.lang-scala]
 --
 NOTE: In Scala an annotation is a class that extends `StaticAnnotation`; its constructor parameters are the annotation members. A constraint must also extend `java.lang.annotation.Annotation` and implement `annotationType()`, because the type argument of `ConstraintValidator` has to be a Java annotation.
 --
