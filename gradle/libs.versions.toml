@@ -11,6 +11,10 @@ micronaut-platform = "5.2.6"
 micronaut-reactor = "4.3.0"
 micronaut-rxjava3 = "4.1.0"
 micronaut-kotlin = "5.1.0"
+micronaut-scala = "1.0.0-M3"
+
+# The compiler plugin of Micronaut Scala is published once per Scala version, so this must be a version it supports
+scala = "3.9.0"
 
 jmh = "1.37"
 
@@ -32,6 +36,8 @@ junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher
 kotlin-kotest-junit5 = { module = "io.kotest:kotest-runner-junit5-jvm" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test" }
 groovy-json = { module = "org.apache.groovy:groovy-json" }
+scala3-library = { module = "org.scala-lang:scala3-library_3", version.ref = "scala" }
+micronaut-runtime-scala = { module = "io.micronaut.scala:micronaut-runtime-scala", version.ref = "micronaut-scala" }
 spotbugs = { module = "com.github.spotbugs:spotbugs-annotations", version.ref = "spotbugs" }
 arquillian-container = { module = "org.jboss.arquillian.container:arquillian-container-test-spi", version.ref = "arquillian-container" }
 javax-annotation-api = { module = "javax.annotation:javax.annotation-api", version.ref = "javax-annotation-api" }

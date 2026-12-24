@@ -2,6 +2,11 @@ To use the Micronaut’s validation capabilities you must have the validation de
 
 dependency:micronaut-validation-processor[scope="annotationProcessor",groupId="io.micronaut.validation"]
 
+[.multi-language-text.lang-scala]
+--
+NOTE: For Scala, add `micronaut-validation-processor` to the compile classpath, for example with the `compileOnly` configuration in Gradle. The Micronaut compiler plugin for Scala loads processors from there instead of from an annotation processor path.
+--
+
 dependency:micronaut-validation[groupId="io.micronaut.validation"]
 
 You can validate types, fields and parameters by applying `jakarta.validation` annotations to arguments. The `jakarta.validation-api` library exposes those annotations, but it unnecessary to specify it as a direct dependency. It is included transitively when using `micronaut-validation`.
