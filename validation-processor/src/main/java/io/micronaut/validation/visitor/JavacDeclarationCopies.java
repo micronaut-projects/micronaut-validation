@@ -32,8 +32,10 @@ import javax.lang.model.element.AnnotationMirror;
 import javax.lang.model.element.AnnotationValue;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
 import javax.lang.model.type.ArrayType;
 import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Elements;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -41,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 
 import javax.annotation.processing.ProcessingEnvironment;
 import java.lang.reflect.Field;
@@ -106,18 +109,19 @@ final class JavacDeclarationCopies {
         while (type instanceof ArrayType array) {
             type = array.getComponentType();
         }
+        Elements elements = javaContext.getProcessingEnv().getElementUtils();
         Map<String, Integer> onComponent = new HashMap<>();
         for (AnnotationMirror mirror : expanded(type.getAnnotationMirrors())) {
-            onComponent.merge(mirror.toString(), 1, Integer::sum);
+            onComponent.merge(key(mirror, elements), 1, Integer::sum);
         }
         Map<String, boolean[]> own = new HashMap<>();
         for (Map.Entry<String, List<AnnotationMirror>> written : byName(expanded(declaration.getAnnotationMirrors())).entrySet()) {
             List<AnnotationMirror> mirrors = written.getValue();
             Map<String, Integer> copies = new HashMap<>();
-            mirrors.forEach(mirror -> copies.merge(mirror.toString(), 1, Integer::sum));
+            mirrors.forEach(mirror -> copies.merge(key(mirror, elements), 1, Integer::sum));
             boolean[] flags = new boolean[mirrors.size()];
             for (int i = 0; i < flags.length; i++) {
-                String key = mirrors.get(i).toString();
+                String key = key(mirrors.get(i), elements);
                 // the occurrences on the component beyond javac's copies are written on it, one per annotation of the declaration
                 int surplus = onComponent.getOrDefault(key, 0) - copies.get(key);
                 if (surplus > 0) {
@@ -128,6 +132,43 @@ final class JavacDeclarationCopies {
             own.put(written.getKey(), flags);
         }
         return own;
+    }
+
+    /**
+     * A key that two annotations have alike when they are the same annotation with the same members, as
+     * {@link AnnotationValues} compares them: by annotation type and by the value of each member, matched by name and
+     * with the defaults of those left out, the elements of an array-valued member in order.
+     *
+     * @param mirror The annotation
+     * @param elements javac's elements
+     * @return The key
+     */
+    static String key(AnnotationMirror mirror, Elements elements) {
+        StringBuilder key = new StringBuilder("@").append(mirror.getAnnotationType().toString()).append('(');
+        Map<String, AnnotationValue> members = new TreeMap<>();
+        elements.getElementValuesWithDefaults(mirror).forEach((member, value) -> members.put(member.getSimpleName().toString(), value));
+        members.forEach((member, value) -> key.append(member).append('=').append(memberKey(value.getValue(), elements)).append(';'));
+        return key.append(')').toString();
+    }
+
+    private static String memberKey(Object value, Elements elements) {
+        if (value instanceof AnnotationMirror annotation) {
+            return key(annotation, elements);
+        }
+        if (value instanceof List<?> values) {
+            StringBuilder key = new StringBuilder("{");
+            for (Object element : values) {
+                key.append(memberKey(element instanceof AnnotationValue annotationValue ? annotationValue.getValue() : element, elements)).append(',');
+            }
+            return key.append('}').toString();
+        }
+        if (value instanceof VariableElement constant) {
+            return constant.asType() + "." + constant.getSimpleName();
+        }
+        if (value instanceof String string) {
+            return '"' + string.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        }
+        return value.getClass().getSimpleName() + ':' + value;
     }
 
     /**

@@ -284,8 +284,9 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         }
         AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
         List<AnnotationValue<?>> own = validationAnnotationValues(metadata);
-        own.removeAll(copiedValues(metadata, copiedDeclaration(parentElement, parentDeclaration, context)));
-        own.retainAll(validationAnnotationValues(declaration));
+        List<AnnotationValue<?>> copies = copiedValues(metadata, copiedDeclaration(parentElement, parentDeclaration, context));
+        List<AnnotationValue<?>> declared = validationAnnotationValues(declaration);
+        own.removeIf(value -> AnnotationValues.containsSame(copies, value) || !AnnotationValues.containsSame(declared, value));
         values.addAll(own);
     }
 
@@ -479,7 +480,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         for (String name : validationAnnotationNames(declaration)) {
             List<? extends AnnotationValue<?>> values = metadata.getAnnotationValuesByName(name);
             List<AnnotationValue<?>> kept = new ArrayList<>(values);
-            kept.removeAll(declaration.getAnnotationValuesByName(name));
+            AnnotationValues.removeSame(kept, declaration.getAnnotationValuesByName(name));
             if (kept.size() < values.size()) {
                 component.removeAnnotation(name);
                 kept.forEach(component::annotate);
@@ -503,7 +504,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         // the type annotations do not report hasAnnotation, so compare what each holds
         names.removeIf(name -> {
             List<? extends AnnotationValue<?>> values = component.getAnnotationValuesByName(name);
-            return values.isEmpty() || !declaration.getAnnotationValuesByName(name).containsAll(values);
+            List<? extends AnnotationValue<?>> declared = declaration.getAnnotationValuesByName(name);
+            return values.isEmpty() || !values.stream().allMatch(value -> AnnotationValues.containsSame(declared, value));
         });
         return names;
     }
@@ -521,7 +523,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         for (String name : validationAnnotationNames(declaration)) {
             List<? extends AnnotationValue<?>> declared = declaration.getAnnotationValuesByName(name);
             for (AnnotationValue<?> value : component.getAnnotationValuesByName(name)) {
-                if (declared.contains(value)) {
+                if (AnnotationValues.containsSame(declared, value)) {
                     copied.add(value);
                 }
             }
@@ -699,7 +701,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * Of a repeatable constraint the element has as well, as the {@code @Size(min = 2)} of a parent's
      * {@code String[] @Size(min = 2) []} beside the {@code @Size(max = 4)} of an override's
      * {@code String[] @Size(max = 4) []}, the values it does not have are added, since the constraints of a return
-     * value apply together.
+     * value apply together, each once: of the parent's values that are the same only the first is.
      *
      * @param element The element
      * @param annotations The annotations of the element
@@ -717,8 +719,12 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 if (!own.isEmpty() && !parentAnnotations.isRepeatableAnnotation(name)) {
                     return;
                 }
+                // a class file has javac's copy on the component beside a constraint written there the same, as
+                // @Size(min = 0, max = 2) java.util.@Size(max = 2) List<String>[]: one of them is inherited
+                List<AnnotationValue<?>> present = new ArrayList<>(own);
                 for (AnnotationValue<?> value : parentAnnotations.getAnnotationValuesByName(name)) {
-                    if (!own.contains(value) && !excluded.contains(value)) {
+                    if (!AnnotationValues.containsSame(present, value) && !AnnotationValues.containsSame(excluded, value)) {
+                        present.add(value);
                         try {
                             element.annotate(value);
                         } catch (IllegalStateException ex) {
@@ -764,7 +770,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 return List.of();
             }
             List<AnnotationValue<T>> values = new ArrayList<>(declaration.getAnnotationValuesByName(annotationType));
-            values.removeAll(ownOnComponent);
+            AnnotationValues.removeSame(values, ownOnComponent);
             return values;
         }
     }
