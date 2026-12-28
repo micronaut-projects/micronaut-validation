@@ -17,6 +17,7 @@ package io.micronaut.validation.visitor;
 
 import io.micronaut.core.annotation.AnnotationUtil;
 import io.micronaut.core.annotation.AnnotationValue;
+import org.jspecify.annotations.Nullable;
 
 import java.util.HashSet;
 import java.util.List;
@@ -92,7 +93,7 @@ final class AnnotationValues {
         }
     }
 
-    private static Object member(AnnotationValue<?> value, String member) {
+    private static @Nullable Object member(AnnotationValue<?> value, String member) {
         Object written = value.getValues().get(member);
         if (written != null) {
             return written;
@@ -101,7 +102,7 @@ final class AnnotationValues {
         return defaults != null ? defaults.get(member) : null;
     }
 
-    private static boolean sameMember(Object value, Object other) {
+    private static boolean sameMember(@Nullable Object value, @Nullable Object other) {
         if (value instanceof AnnotationValue<?> annotation && other instanceof AnnotationValue<?> otherAnnotation) {
             return same(annotation, otherAnnotation);
         }
