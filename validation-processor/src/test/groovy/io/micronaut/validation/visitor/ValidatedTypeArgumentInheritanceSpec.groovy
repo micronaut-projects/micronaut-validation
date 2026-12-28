@@ -354,12 +354,34 @@ class Test implements io.micronaut.validation.visitor.CompiledArrayContract {
     public List<String>[] explicitlySizedNameLists(String... names) {
         return null;
     }
+
+    @Override
+    public List<String>[] nonEmptyLists(String... names) {
+        return null;
+    }
+
+    @Override
+    public void acceptNonEmptyLists(List<String>[] lists) {
+    }
+
+    @Override
+    public List<String>[] declaredNonEmptyLists(String... names) {
+        return null;
+    }
+
+    @Override
+    public void acceptDeclaredNonEmptyLists(List<String>[] lists) {
+    }
 }
 ''')
         def rows = definition.getRequiredMethod("rows", String[][]).returnType.asArgument()
         def nameLists = definition.getRequiredMethod("nameLists", String[]).returnType.asArgument()
         def sizedNames = definition.getRequiredMethod("sizedNames", String[]).returnType.asArgument()
         def explicitlySized = definition.getRequiredMethod("explicitlySizedNameLists", String[]).returnType.asArgument()
+        def nonEmptyLists = definition.getRequiredMethod("nonEmptyLists", String[]).returnType.asArgument()
+        def acceptNonEmptyLists = definition.getRequiredMethod("acceptNonEmptyLists", List[]).arguments[0]
+        def declaredNonEmptyLists = definition.getRequiredMethod("declaredNonEmptyLists", String[]).returnType.asArgument()
+        def acceptDeclaredNonEmptyLists = definition.getRequiredMethod("acceptDeclaredNonEmptyLists", List[]).arguments[0]
 
         expect:
         !rows.annotationMetadata.hasStereotype(NotEmpty)
@@ -381,6 +403,24 @@ class Test implements io.micronaut.validation.visitor.CompiledArrayContract {
         explicitlySized.annotationMetadata.intValue(Size, "min").asInt == 2
         explicitlySized.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
         explicitlySized.componentType().annotationMetadata.intValue(Size, "min").asInt == 3
+
+        and: 'a @NotEmpty written on the list type itself, with the declaration\'s values, is inherited onto the component of the return type'
+        nonEmptyLists.annotationMetadata.hasStereotype(NotEmpty)
+        nonEmptyLists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        nonEmptyLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'and of the parameter'
+        acceptNonEmptyLists.annotationMetadata.hasStereotype(NotEmpty)
+        acceptNonEmptyLists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        acceptNonEmptyLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+
+        and: 'the copy of a declaration\'s @NotEmpty alone applies to the array'
+        declaredNonEmptyLists.annotationMetadata.hasStereotype(NotEmpty)
+        !declaredNonEmptyLists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        !declaredNonEmptyLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
+        acceptDeclaredNonEmptyLists.annotationMetadata.hasStereotype(NotEmpty)
+        !acceptDeclaredNonEmptyLists.componentType().annotationMetadata.hasStereotype(NotEmpty)
+        !acceptDeclaredNonEmptyLists.componentType().annotationMetadata.hasAnnotation(ValidatedElement)
     }
 
 }

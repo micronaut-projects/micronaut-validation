@@ -185,7 +185,36 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         if (written == null) {
             return declaration;
         }
-        return new WrittenDeclaration(declaration, written, inheritedComponentValues(element, declaration, context));
+        List<AnnotationValue<?>> own = inheritedComponentValues(element, declaration, context);
+        own.addAll(ownOnComponentOfClassFile(element, declaration, context));
+        return new WrittenDeclaration(declaration, written, own);
+    }
+
+    /**
+     * The values of the annotations of a declaration read from a class file that the innermost component type of its
+     * array type has as its own besides javac's copy, as the {@code @NotEmpty} of
+     * {@code @NotEmpty java.util.@NotEmpty List<String>[]}: the class file has it twice on the component. Those of a
+     * declaration whose annotations do not match the ones written on it, one for one, are taken for copies.
+     *
+     * @param element The method, for its return type, the parameter or the field
+     * @param declaration The annotations of the declaration
+     * @param context The visitor context
+     * @return The values that are the component's own too
+     */
+    private static List<AnnotationValue<?>> ownOnComponentOfClassFile(Element element, AnnotationMetadata declaration, VisitorContext context) {
+        List<AnnotationValue<?>> own = new ArrayList<>();
+        JavacDeclarationCopies.ownOnComponent(element, context).forEach((name, flags) -> {
+            List<? extends AnnotationValue<?>> values = declaration.getAnnotationValuesByName(name);
+            if (values.size() != flags.length) {
+                return;
+            }
+            for (int i = 0; i < flags.length; i++) {
+                if (flags[i]) {
+                    own.add(values.get(i));
+                }
+            }
+        });
+        return own;
     }
 
     /**
@@ -703,17 +732,18 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     /**
      * The annotations of a declaration that javac copied to the innermost component type of its array type, as
      * {@link #copiedFromDeclaration}, {@link #copiedValues} and {@link #removeCopies} read them, by stereotype and by
-     * name: those written on it, less the values the component type of the array it overrides has as its own.
+     * name: those written on it, less the values the component type has as its own besides the copy, those of the
+     * array it overrides and, read from a class file, those written on the component type.
      */
     private static final class WrittenDeclaration implements AnnotationMetadataDelegate {
         private final AnnotationMetadata declaration;
         private final Set<String> written;
-        private final List<AnnotationValue<?>> inherited;
+        private final List<AnnotationValue<?>> ownOnComponent;
 
-        WrittenDeclaration(AnnotationMetadata declaration, Set<String> written, List<AnnotationValue<?>> inherited) {
+        WrittenDeclaration(AnnotationMetadata declaration, Set<String> written, List<AnnotationValue<?>> ownOnComponent) {
             this.declaration = declaration;
             this.written = written;
-            this.inherited = inherited;
+            this.ownOnComponent = ownOnComponent;
         }
 
         @Override
@@ -734,7 +764,7 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 return List.of();
             }
             List<AnnotationValue<T>> values = new ArrayList<>(declaration.getAnnotationValuesByName(annotationType));
-            values.removeAll(inherited);
+            values.removeAll(ownOnComponent);
             return values;
         }
     }

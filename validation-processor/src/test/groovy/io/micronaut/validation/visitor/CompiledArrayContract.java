@@ -24,7 +24,10 @@ import java.util.List;
  * Constraints on array components, read from the class file by the compilations of the tests, which do not visit it:
  * the {@code @Size} javac copied to the innermost components of {@link #nameLists(String...)} and
  * {@link #sizedNames(String...)} is still there, beside the {@code @Size(min = 3)} written on the list type of
- * {@link #explicitlySizedNameLists(String...)}.
+ * {@link #explicitlySizedNameLists(String...)}. The class file has the {@code @NotEmpty} written on the list type of
+ * {@link #nonEmptyLists(String...)} and {@link #acceptNonEmptyLists(List[])} as well as javac's copy of the
+ * declaration's: two type annotations on the component, where {@link #declaredNonEmptyLists(String...)} and
+ * {@link #acceptDeclaredNonEmptyLists(List[])} have the copy alone.
  */
 public interface CompiledArrayContract {
 
@@ -35,4 +38,12 @@ public interface CompiledArrayContract {
     @Size(min = 2) String[] sizedNames(String... names);
 
     @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[] explicitlySizedNameLists(String... names);
+
+    @NotEmpty java.util.@NotEmpty List<String>[] nonEmptyLists(String... names);
+
+    void acceptNonEmptyLists(@NotEmpty java.util.@NotEmpty List<String>[] lists);
+
+    @NotEmpty List<String>[] declaredNonEmptyLists(String... names);
+
+    void acceptDeclaredNonEmptyLists(@NotEmpty List<String>[] lists);
 }
