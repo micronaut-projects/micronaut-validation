@@ -37,11 +37,11 @@ import io.micronaut.inject.validation.RequiresValidation;
 import io.micronaut.inject.visitor.TypeElementVisitor;
 import io.micronaut.inject.visitor.VisitorContext;
 
+import java.lang.annotation.Annotation;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -122,7 +122,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         boolean requireOnConstraint = isAbstract || !isPrivate;
 
         boolean parametersRequireValidation = parametersRequireValidation(element, requireOnConstraint, context);
-        boolean returnTypeRequiresValidation = visitElementValidationAndMarkForValidationIfNeeded(element.getReturnType(), copiedDeclaration(element, element.getMethodAnnotationMetadata(), context), requireOnConstraint);
+        boolean returnTypeRequiresValidation = visitElementValidationAndMarkForValidationIfNeeded(element.getReturnType(), copiedDeclaration(element, element.getMethodAnnotationMetadata(), context), requireOnConstraint)
+            || markArrayReturnTypeOfDeclaration(element, requireOnConstraint, context);
         boolean methodAnnotatedForValidation = returnTypeRequiresValidation(element, true);
         if (parametersRequireValidation || returnTypeRequiresValidation || methodAnnotatedForValidation) {
             if (isPrivate) {
@@ -184,27 +185,28 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         if (written == null) {
             return declaration;
         }
-        Set<String> copies = new HashSet<>(written);
-        copies.removeAll(inheritedComponentAnnotations(element, declaration, context));
-        return new WrittenDeclaration(declaration, copies);
+        return new WrittenDeclaration(declaration, written, inheritedComponentValues(element, declaration, context));
     }
 
     /**
-     * The annotations of a declaration that the innermost component type of an array an element overrides has as
-     * its own, with the same values: the {@code @NotEmpty} of an override {@code @NotEmpty List<String>[] lists()}
-     * of {@code java.util.@NotEmpty List<String>[] lists()}. javac copied the override's to its component type, where
-     * the copy stands for the inherited one too, as in {@code @NotEmpty java.util.@NotEmpty List<String>[]}.
+     * The values of the annotations of a declaration that the innermost component type of an array an element
+     * overrides has as its own: the {@code @NotEmpty} of an override {@code @NotEmpty List<String>[] lists()} of
+     * {@code java.util.@NotEmpty List<String>[] lists()}. javac copied the override's to its component type, where
+     * the copy stands for the inherited one too, as in {@code @NotEmpty java.util.@NotEmpty List<String>[]}. Of a
+     * repeatable constraint only the values the component has are, as the {@code @Size(max = 2)} of an override
+     * {@code @Size(min = 1) @Size(max = 2) List<String>[]} of {@code java.util.@Size(max = 2) List<String>[]}, whatever
+     * the order they are written in.
      *
      * @param element The method, for its return type, or the parameter
      * @param declaration The annotations of the declaration
      * @param context The visitor context
-     * @return The names of the annotations that are the overridden component's own
+     * @return The values that are the overridden component's own
      */
-    private static Set<String> inheritedComponentAnnotations(Element element, AnnotationMetadata declaration, VisitorContext context) {
-        Set<String> names = new HashSet<>();
+    private static List<AnnotationValue<?>> inheritedComponentValues(Element element, AnnotationMetadata declaration, VisitorContext context) {
+        List<AnnotationValue<?>> values = new ArrayList<>();
         if (element instanceof MethodElement method) {
             for (MethodElement parent : method.getOverriddenMethods()) {
-                addOwnComponentAnnotations(method.getReturnType(), parent, parent.getReturnType(), parent.getMethodAnnotationMetadata(), declaration, context, names);
+                addOwnComponentValues(method.getReturnType(), parent, parent.getReturnType(), parent.getMethodAnnotationMetadata(), declaration, context, values);
             }
         } else if (element instanceof ParameterElement parameter) {
             MethodElement method = parameter.getMethodElement();
@@ -213,11 +215,11 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
                 ParameterElement[] parentParameters = parent.getParameters();
                 if (index >= 0 && index < parentParameters.length) {
                     ParameterElement parentParameter = parentParameters[index];
-                    addOwnComponentAnnotations(typeUse(parameter), parentParameter, typeUse(parentParameter), parentParameter.getAnnotationMetadata(), declaration, context, names);
+                    addOwnComponentValues(typeUse(parameter), parentParameter, typeUse(parentParameter), parentParameter.getAnnotationMetadata(), declaration, context, values);
                 }
             }
         }
-        return names;
+        return values;
     }
 
     private static int parameterIndex(MethodElement method, ParameterElement parameter) {
@@ -231,8 +233,8 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     }
 
     /**
-     * Adds the names of the annotations of a declaration that the innermost component type of the array it
-     * overrides has as its own, with the same values, when the arrays have as many dimensions.
+     * Adds the values of the annotations of a declaration that the innermost component type of the array it
+     * overrides has as its own, when the arrays have as many dimensions.
      *
      * @param type The array type of the override
      * @param parentElement The method or parameter overridden
@@ -240,10 +242,10 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
      * @param parentDeclaration The annotations of its declaration
      * @param declaration The annotations of the override's declaration
      * @param context The visitor context
-     * @param names The names to add to
+     * @param values The values to add to
      */
-    private static void addOwnComponentAnnotations(ClassElement type, Element parentElement, ClassElement parentType, AnnotationMetadata parentDeclaration,
-                                                   AnnotationMetadata declaration, VisitorContext context, Set<String> names) {
+    private static void addOwnComponentValues(ClassElement type, Element parentElement, ClassElement parentType, AnnotationMetadata parentDeclaration,
+                                              AnnotationMetadata declaration, VisitorContext context, List<AnnotationValue<?>> values) {
         if (!type.isArray() || !parentType.isArray() || type.getArrayDimensions() != parentType.getArrayDimensions()) {
             return;
         }
@@ -252,14 +254,36 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
             component = component.fromArray();
         }
         AnnotationMetadata metadata = component.getTypeAnnotationMetadata();
-        List<String> own = new ArrayList<>(metadata.getAnnotationNamesByStereotype(ANN_VALID));
-        own.addAll(metadata.getAnnotationNamesByStereotype(ANN_CONSTRAINT));
-        own.removeAll(copiedFromDeclaration(metadata, copiedDeclaration(parentElement, parentDeclaration, context)));
-        for (String name : own) {
-            if (Objects.equals(metadata.getAnnotation(name), declaration.getAnnotation(name))) {
-                names.add(name);
-            }
+        List<AnnotationValue<?>> own = validationAnnotationValues(metadata);
+        own.removeAll(copiedValues(metadata, copiedDeclaration(parentElement, parentDeclaration, context)));
+        own.retainAll(validationAnnotationValues(declaration));
+        values.addAll(own);
+    }
+
+    /**
+     * Marks for cascading an array return type whose method's declaration has a constraint or
+     * {@link jakarta.validation.Valid}, which Bean Validation applies to the array: the {@code @Valid} an unannotated
+     * override of {@code @Valid Person[] people()} inherits on its method. javac copied the overridden method's to the
+     * component type of its own return type only, so the override's return type has none of its own that would mark it.
+     * Only javac copies a declaration's annotations to the component type.
+     *
+     * @param method The method
+     * @param requireOnConstraint Whether a constraint requires validation
+     * @param context The visitor context
+     * @return Whether the return type requires validation
+     */
+    private boolean markArrayReturnTypeOfDeclaration(MethodElement method, boolean requireOnConstraint, VisitorContext context) {
+        ClassElement returnType = method.getReturnType();
+        if (context.getLanguage() != VisitorContext.Language.JAVA || !returnType.isArray() || !returnTypeRequiresValidation(method, requireOnConstraint)) {
+            return false;
         }
+        try {
+            returnType.annotate(ANN_CASCADE);
+            returnType.annotate(RequiresValidation.class);
+        } catch (IllegalStateException ex) {
+            // workaround Groovy bug
+        }
+        return true;
     }
 
     private boolean returnTypeRequiresValidation(MethodElement e, boolean requireOnConstraint) {
@@ -482,6 +506,14 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
         return names;
     }
 
+    private static List<AnnotationValue<?>> validationAnnotationValues(AnnotationMetadata metadata) {
+        List<AnnotationValue<?>> values = new ArrayList<>();
+        for (String name : validationAnnotationNames(metadata)) {
+            values.addAll(metadata.getAnnotationValuesByName(name));
+        }
+        return values;
+    }
+
     private boolean visitTypedElementValidationAndMarkForValidationIfNeeded(TypedElement e, AnnotationMetadata declaration, boolean requireOnConstraint) {
         boolean requires = false;
         ClassElement genericType = e.getGenericType();
@@ -669,16 +701,19 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
     }
 
     /**
-     * The annotations of a declaration that are written on it, which are those {@link #copiedFromDeclaration} reads
-     * by stereotype.
+     * The annotations of a declaration that javac copied to the innermost component type of its array type, as
+     * {@link #copiedFromDeclaration}, {@link #copiedValues} and {@link #removeCopies} read them, by stereotype and by
+     * name: those written on it, less the values the component type of the array it overrides has as its own.
      */
     private static final class WrittenDeclaration implements AnnotationMetadataDelegate {
         private final AnnotationMetadata declaration;
         private final Set<String> written;
+        private final List<AnnotationValue<?>> inherited;
 
-        WrittenDeclaration(AnnotationMetadata declaration, Set<String> written) {
+        WrittenDeclaration(AnnotationMetadata declaration, Set<String> written, List<AnnotationValue<?>> inherited) {
             this.declaration = declaration;
             this.written = written;
+            this.inherited = inherited;
         }
 
         @Override
@@ -688,7 +723,19 @@ public class ValidationVisitor implements TypeElementVisitor<Object, Object> {
 
         @Override
         public @NonNull List<String> getAnnotationNamesByStereotype(@Nullable String stereotype) {
-            return declaration.getAnnotationNamesByStereotype(stereotype).stream().filter(written::contains).toList();
+            return declaration.getAnnotationNamesByStereotype(stereotype).stream()
+                .filter(name -> !getAnnotationValuesByName(name).isEmpty())
+                .toList();
+        }
+
+        @Override
+        public <T extends Annotation> @NonNull List<AnnotationValue<T>> getAnnotationValuesByName(@Nullable String annotationType) {
+            if (annotationType == null || !written.contains(annotationType)) {
+                return List.of();
+            }
+            List<AnnotationValue<T>> values = new ArrayList<>(declaration.getAnnotationValuesByName(annotationType));
+            values.removeAll(inherited);
+            return values;
         }
     }
 }

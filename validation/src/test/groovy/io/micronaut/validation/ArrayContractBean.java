@@ -88,8 +88,41 @@ class ArrayContractBean implements ArrayContract {
     }
 
     @Override
-    @SuppressWarnings("unchecked")
     public @Size(min = 3) List<String>[] boundedLists(int... sizes) {
+        return lists(sizes);
+    }
+
+    @Override
+    public ArrayPerson[] people(String name) {
+        return new ArrayPerson[] {new ArrayPerson(name)};
+    }
+
+    @Override
+    public void acceptPeople(ArrayPerson[] people) {
+    }
+
+    @Override
+    public @Size(min = 1) @Size(max = 2) List<String>[] maxLists(int... sizes) {
+        return lists(sizes);
+    }
+
+    @Override
+    public @Size(max = 2) @Size(min = 1) List<String>[] reversedMaxLists(int... sizes) {
+        return lists(sizes);
+    }
+
+    @Override
+    public @Size(min = 1) @Size(max = 2) List<String>[] minLists(int... sizes) {
+        return lists(sizes);
+    }
+
+    @Override
+    public @Size(max = 2) @Size(min = 1) List<String>[] reversedMinLists(int... sizes) {
+        return lists(sizes);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<String>[] lists(int... sizes) {
         List<String>[] lists = new List[sizes.length];
         for (int i = 0; i < sizes.length; i++) {
             lists[i] = java.util.Collections.nCopies(sizes[i], "a");

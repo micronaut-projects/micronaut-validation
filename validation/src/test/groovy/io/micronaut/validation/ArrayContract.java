@@ -15,6 +15,7 @@
  */
 package io.micronaut.validation;
 
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
@@ -51,4 +52,16 @@ public interface ArrayContract {
     java.util.@NotEmpty List<String>[] constrainedLists(String... names);
 
     java.util.@Size(max = 4) List<String>[] boundedLists(int... sizes);
+
+    @Valid ArrayPerson[] people(String name);
+
+    void acceptPeople(@Valid ArrayPerson[] people);
+
+    java.util.@Size(max = 2) List<String>[] maxLists(int... sizes);
+
+    java.util.@Size(max = 2) List<String>[] reversedMaxLists(int... sizes);
+
+    java.util.@Size(min = 1) List<String>[] minLists(int... sizes);
+
+    java.util.@Size(min = 1) List<String>[] reversedMinLists(int... sizes);
 }

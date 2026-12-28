@@ -413,6 +413,107 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an unannotated override cascades into the array its method's inherited @Valid applies to"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'a valid element of the override of @Valid ArrayPerson[] people(String)'
+        bean.people("Alice")*.name() == ["Alice"]
+
+        when: 'the element has a blank name'
+        bean.people("")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be blank']
+        e.message.contains('people.<return value>[0].name')
+
+        when: 'a parameter of the override of acceptPeople(@Valid ArrayPerson[]) holds an element with a blank name'
+        bean.acceptPeople([new ArrayPerson("")] as ArrayPerson[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be blank']
+        e.message.contains('acceptPeople.people[0].name')
+
+        when: 'its element is valid'
+        bean.acceptPeople([new ArrayPerson("Alice")] as ArrayPerson[])
+
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test an override with two repeatable constraints on the array keeps the one it inherits on the list type, in either order (#method)"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'two lists within the inherited maximum: @Size(min = 1) and @Size(max = 2) on the array, java.util.@Size(max = 2) on the list type'
+        bean."$method"(1, 2).length == 2
+
+        when: 'a list holds three elements'
+        bean."$method"(3)
+
+        then: 'it breaks the inherited @Size(max = 2)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 0 and 2']
+        e.message.contains("${method}.<return value>[0]")
+
+        when: 'the array holds three lists'
+        bean."$method"(1, 1, 1)
+
+        then: 'it breaks the override\'s @Size(max = 2)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 0 and 2"
+
+        when: 'the array is empty'
+        bean."$method"()
+
+        then: 'it breaks the override\'s @Size(min = 1)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 1 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+
+        where:
+        method << ['maxLists', 'reversedMaxLists']
+    }
+
+    def "test an override with two repeatable constraints on the array applies only the one it inherits to the list type, in either order (#method)"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'a list of three elements, above the array\'s maximum: @Size(min = 1) and @Size(max = 2) on the array, java.util.@Size(min = 1) on the list type'
+        bean."$method"(3).length == 1
+
+        when: 'a list is empty'
+        bean."$method"(1, 0)
+
+        then: 'it breaks the inherited @Size(min = 1)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 1 and 2147483647']
+        e.message.contains("${method}.<return value>[1]")
+
+        when: 'the array holds three lists'
+        bean."$method"(1, 1, 1)
+
+        then: 'it breaks the override\'s @Size(max = 2)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 0 and 2"
+
+        cleanup:
+        beanContext.close()
+
+        where:
+        method << ['minLists', 'reversedMinLists']
+    }
+
     def "test an implementation inherits the constraints of array components from the interface"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
