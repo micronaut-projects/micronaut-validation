@@ -29,6 +29,9 @@ import io.micronaut.inject.visitor.VisitorContext;
 import org.jspecify.annotations.Nullable;
 
 import javax.annotation.processing.ProcessingEnvironment;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.type.TypeKind;
+import javax.lang.model.type.TypeMirror;
 import java.lang.reflect.Field;
 
 /**
@@ -48,7 +51,8 @@ final class JavacDeclarationCopies {
 
     /**
      * Whether javac copied the annotations of a declaration to the innermost component type of its array type: true,
-     * unless the source has the component type written with annotations of its own. True too where the source cannot
+     * unless the source has the component type written with annotations of its own. True for a declaration of a type
+     * other than an array, which has no component to copy to, without reading the source. True too where the source cannot
      * be read, for an element read from a class file or compiled by another compiler.
      *
      * @param element The method, for its return type, the parameter or the field
@@ -59,8 +63,14 @@ final class JavacDeclarationCopies {
         if (!(element.getNativeType() instanceof JavaNativeElement nativeElement) || !(context instanceof JavaVisitorContext javaContext)) {
             return true;
         }
+        javax.lang.model.element.Element declaration = nativeElement.element();
+        TypeMirror typeOfDeclaration = declaration instanceof ExecutableElement method ? method.getReturnType() : declaration.asType();
+        if (typeOfDeclaration.getKind() != TypeKind.ARRAY) {
+            // only an array has a component to copy to: spare other declarations the lookup of the source
+            return true;
+        }
         Trees trees = trees(javaContext.getProcessingEnv());
-        Tree type = trees != null ? declaredType(trees.getTree(nativeElement.element())) : null;
+        Tree type = trees != null ? declaredType(trees.getTree(declaration)) : null;
         return type == null || !isWrittenWithAnnotations(innermostComponent(type));
     }
 
