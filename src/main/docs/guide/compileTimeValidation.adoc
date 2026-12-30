@@ -11,18 +11,23 @@ For example consider the following annotation:
 .Annotation Validation
 snippet::io.micronaut.docs.validation.custom.TimeOff[tags="imports,class", indent="0"]
 
-[.lang-java.lang-kotlin.lang-groovy.lang-python]
+[.lang-java.lang-kotlin.lang-groovy.lang-scala.lang-python]
 If you attempt to use `@TimeOff(duration="junk")` in your source, Micronaut will fail compilation due to the `duration` value violating the `DurationPattern` constraint.
 
 [.lang-typescript]
 The validators of `DurationPattern` above are written in TypeScript and do not run in the compiler, so the build does not check the `duration` of a `@TimeOff`.
+
+[.multi-language-text.lang-scala]
+--
+WARNING: Micronaut Scala 1.0.0-M3 does not validate annotation values at compile time with this version of Micronaut Validation, so in Scala an invalid `duration` compiles without an error.
+--
 
 NOTE: If `duration` is a property placeholder such as `@TimeOff(duration="${my.value}")`, validation is deferred until runtime.
 
 Note that to use a custom `ConstraintValidator` at compile time you must instead define the validator as a class:
 
 .Example Constraint Validator
-snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0", languages="java,groovy,kotlin,python"]
+snippet::io.micronaut.docs.validation.custom.DurationPatternValidator[tags="imports,class", indent="0", languages="java,groovy,kotlin,scala,python"]
 
 [.lang-typescript]
 NOTE: No JavaScript runs in the compiler, so a validator that the build runs is written in Java. So is one that is named in `validatedBy` without being a bean.
