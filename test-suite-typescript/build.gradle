@@ -1,0 +1,18 @@
+plugins {
+    id 'io.micronaut.build.internal.validation-test-suite'
+    id 'io.micronaut.build.internal.typescript'
+}
+
+dependencies {
+    // The annotation processors of the TypeScript sources
+    typescriptCompiler projects.micronautValidationProcessor
+
+    testImplementation "io.micronaut:micronaut-context-typescript"
+
+    testImplementation projects.micronautValidation
+
+    testImplementation mnTest.micronaut.test.junit5
+
+    testRuntimeOnly mnTest.junit.jupiter.engine
+    testRuntimeOnly mnLogging.logback.classic
+}
