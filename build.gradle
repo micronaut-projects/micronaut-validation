@@ -2,3 +2,12 @@ plugins {
     id "io.micronaut.build.internal.validation-base"
     id "io.micronaut.build.internal.parent"
 }
+
+plugins.withId("org.sonarqube") {
+    sonarqube {
+        properties {
+            // The CI helper scripts are not built or tested by Gradle, so no coverage report can cover them
+            property "sonar.coverage.exclusions", ".github/**/*"
+        }
+    }
+}

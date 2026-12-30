@@ -285,57 +285,114 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
-    def "test a declaration constraint javac copied to an array's component does not apply to its elements when the component has a type use constraint of its own"() {
+    def "test the constraint of a type argument of an array's component applies through every dimension"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
         Foo foo = beanContext.getBean(Foo)
 
-        expect: 'the names of @Size(min = 2) @NonBlankElement String[] may be shorter than 2'
-        foo.validateNonBlankNames("a", "b") == ["a", "b"] as String[]
+        expect:
+        foo.validateNameLists("c")[1][1] == ["c"]
 
-        when: 'a name is blank'
-        foo.validateNonBlankNames("a", "")
-
-        then: 'only the element constraint fails'
-        def e = thrown(ConstraintViolationException)
-        e.constraintViolations.size() == 1
-        e.message == "validateNonBlankNames.<return value>[1]<array element>: must not be blank"
-
-        when: 'the array is too short'
-        foo.validateNonBlankNames("a")
+        when: 'a name in a list of List<@NotBlank String>[][] is blank'
+        foo.validateNameLists("c", " ")
 
         then:
-        e = thrown(ConstraintViolationException)
-        e.constraintViolations.size() == 1
-        e.message == "validateNonBlankNames.<return value>: size must be between 2 and 2147483647"
+        def e = thrown(ConstraintViolationException)
+        e.message == "validateNameLists.<return value>[1][1][1]<list element>: must not be blank"
 
         cleanup:
         beanContext.close()
     }
 
-    def "test a declaration constraint javac copied to an array's component does not apply to the elements of its rows"() {
+    def "test a constraint written before an array of lists applies to the array, not to each list"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
         Foo foo = beanContext.getBean(Foo)
 
-        expect: 'the rows of @Size(min = 2) String[] @NotNull [] may hold short strings'
-        foo.validateSizedRows(["x"] as String[], ["x"] as String[]).length == 2
+        expect: 'each list of @Size(min = 2) List<@NotBlank String>[] holds one name'
+        foo.validateSizedNameLists("a", "b").collect { it } == [["a"], ["b"]]
 
-        when: 'a row is null'
-        foo.validateSizedRows(["x"] as String[], null)
+        when: 'a name is blank'
+        foo.validateSizedNameLists("a", " ")
 
         then:
         def e = thrown(ConstraintViolationException)
-        e.constraintViolations.size() == 1
-        e.message == "validateSizedRows.<return value>[1]<array element>: must not be null"
+        e.message == "validateSizedNameLists.<return value>[1][0]<list element>: must not be blank"
 
-        when: 'there are too few rows'
-        foo.validateSizedRows(["x"] as String[])
+        when: 'the array holds one list'
+        foo.validateSizedNameLists("a")
 
         then:
         e = thrown(ConstraintViolationException)
-        e.constraintViolations.size() == 1
-        e.message == "validateSizedRows.<return value>: size must be between 2 and 2147483647"
+        e.message == "validateSizedNameLists.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written on the list type of an array keeps applying to each list beside the declaration's"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'two lists of one name each, for @Size(min = 2) java.util.@Size(min = 3) List<@NotBlank String>[]'
+        foo.validateExplicitlySizedNameLists("a", "b")
+
+        then: 'each list is too small for its own @Size(min = 3)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 3 and 2147483647'] * 2
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[0]')
+        e.message.contains('validateExplicitlySizedNameLists.<return value>[1]')
+
+        when: 'one list, which is too small for both'
+        foo.validateExplicitlySizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message.sort() == ['size must be between 2 and 2147483647', 'size must be between 3 and 2147483647']
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint written on the list type of an array keeps applying to each list when the declaration has the same one"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'two lists of one name each, for @Size(min = 2) java.util.@Size(min = 2) List<@NotBlank String>[]'
+        foo.validateEquallySizedNameLists("a", "b")
+
+        then: 'each list is too small for its own @Size(min = 2)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 2 and 2147483647'] * 2
+        e.message.contains('validateEquallySizedNameLists.<return value>[0]')
+        e.message.contains('validateEquallySizedNameLists.<return value>[1]')
+
+        when: 'one list of one name, too small for both'
+        foo.validateEquallySizedNameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 2 and 2147483647'] * 2
+        e.message.contains('validateEquallySizedNameLists.<return value>[0]')
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a constraint with no values written on the list type of an array keeps applying to each list when the declaration has the same one"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        when: 'an empty list first in a nonempty array, for @NotEmpty java.util.@NotEmpty List<String>[]'
+        foo.validateNonEmptyNameLists("a")
+
+        then: 'the empty list breaks its own @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('validateNonEmptyNameLists.<return value>[0]')
 
         cleanup:
         beanContext.close()
@@ -989,5 +1046,61 @@ class ValidatedSpec extends Specification {
         @Min(1L)
         @Max(10L)
         Integer count = 0
+    }
+
+    def "test a declaration constraint javac copied to an array's component does not apply to its elements when the component has a type use constraint of its own"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'the names of @Size(min = 2) @NonBlankElement String[] may be shorter than 2'
+        foo.validateNonBlankNames("a", "b") == ["a", "b"] as String[]
+
+        when: 'a name is blank'
+        foo.validateNonBlankNames("a", "")
+
+        then: 'only the element constraint fails'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateNonBlankNames.<return value>[1]<array element>: must not be blank"
+
+        when: 'the array is too short'
+        foo.validateNonBlankNames("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateNonBlankNames.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test a declaration constraint javac copied to an array's component does not apply to the elements of its rows"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        Foo foo = beanContext.getBean(Foo)
+
+        expect: 'the rows of @Size(min = 2) String[] @NotNull [] may hold short strings'
+        foo.validateSizedRows(["x"] as String[], ["x"] as String[]).length == 2
+
+        when: 'a row is null'
+        foo.validateSizedRows(["x"] as String[], null)
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateSizedRows.<return value>[1]<array element>: must not be null"
+
+        when: 'there are too few rows'
+        foo.validateSizedRows(["x"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations.size() == 1
+        e.message == "validateSizedRows.<return value>: size must be between 2 and 2147483647"
+
+        cleanup:
+        beanContext.close()
     }
 }
