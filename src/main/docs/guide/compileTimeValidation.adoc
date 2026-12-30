@@ -10,6 +10,11 @@ snippet::io.micronaut.docs.validation.custom.TimeOff[tags="imports,class", inden
 
 If you attempt to use `@TimeOff(duration="junk")` in your source, Micronaut will fail compilation due to the `duration` value violating the `DurationPattern` constraint.
 
+[.multi-language-text.lang-scala]
+--
+WARNING: Micronaut Scala 1.0.0-M3 does not validate annotation values at compile time with this version of Micronaut Validation, so in Scala an invalid `duration` compiles without an error.
+--
+
 NOTE: If `duration` is a property placeholder such as `@TimeOff(duration="${my.value}")`, validation is deferred until runtime.
 
 Note that to use a custom `ConstraintValidator` at compile time you must instead define the validator as a class:
