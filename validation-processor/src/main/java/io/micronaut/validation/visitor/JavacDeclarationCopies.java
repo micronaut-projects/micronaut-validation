@@ -28,6 +28,23 @@ import io.micronaut.inject.ast.Element;
 import io.micronaut.inject.visitor.VisitorContext;
 import org.jspecify.annotations.Nullable;
 
+import javax.lang.model.element.AnnotationMirror;
+import javax.lang.model.element.AnnotationValue;
+import javax.lang.model.element.ExecutableElement;
+import javax.lang.model.element.TypeElement;
+import javax.lang.model.element.VariableElement;
+import javax.lang.model.type.ArrayType;
+import javax.lang.model.type.TypeMirror;
+import javax.lang.model.util.Elements;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.TreeMap;
+
 import javax.annotation.processing.ProcessingEnvironment;
 import javax.lang.model.element.ExecutableElement;
 import javax.lang.model.type.TypeKind;
@@ -72,6 +89,179 @@ final class JavacDeclarationCopies {
         Trees trees = trees(javaContext.getProcessingEnv());
         Tree type = trees != null ? declaredType(trees.getTree(declaration)) : null;
         return type == null || !isWrittenWithAnnotations(innermostComponent(type));
+    }
+
+    /**
+     * Of an element read from a class file, which has no source to tell copies from the annotations written on the
+     * innermost component type of its array type, the annotations written on the declaration that the component type
+     * has besides javac's copy of them: the {@code @NotEmpty} of {@code @NotEmpty java.util.@NotEmpty List<String>[]},
+     * which the class file has twice on the component and {@code @NotEmpty List<String>[]} once. For each name of an
+     * annotation written on the declaration, in the order written, whether that one is the component's own as well.
+     * None where the source can be read, which {@link #copiedToComponent} reads instead.
+     *
+     * @param element The method, for its return type, the parameter or the field
+     * @param context The visitor context
+     * @return Per name, whether each annotation of the declaration is the component's own too
+     */
+    static Map<String, boolean[]> ownOnComponent(Element element, VisitorContext context) {
+        if (!(element.getNativeType() instanceof JavaNativeElement nativeElement) || !(context instanceof JavaVisitorContext javaContext)) {
+            return Map.of();
+        }
+        javax.lang.model.element.Element declaration = nativeElement.element();
+        Trees trees = trees(javaContext.getProcessingEnv());
+        if (trees != null && trees.getTree(declaration) != null) {
+            return Map.of();
+        }
+        TypeMirror type = declaration instanceof ExecutableElement method ? method.getReturnType() : declaration.asType();
+        if (!(type instanceof ArrayType)) {
+            return Map.of();
+        }
+        while (type instanceof ArrayType array) {
+            type = array.getComponentType();
+        }
+        Elements elements = javaContext.getProcessingEnv().getElementUtils();
+        Map<String, Integer> onComponent = new HashMap<>();
+        for (AnnotationMirror mirror : expanded(type.getAnnotationMirrors())) {
+            onComponent.merge(key(mirror, elements), 1, Integer::sum);
+        }
+        Map<String, boolean[]> own = new HashMap<>();
+        for (Map.Entry<String, List<AnnotationMirror>> written : byName(expanded(declaration.getAnnotationMirrors())).entrySet()) {
+            List<AnnotationMirror> mirrors = written.getValue();
+            Map<String, Integer> copies = new HashMap<>();
+            mirrors.forEach(mirror -> copies.merge(key(mirror, elements), 1, Integer::sum));
+            boolean[] flags = new boolean[mirrors.size()];
+            for (int i = 0; i < flags.length; i++) {
+                String key = key(mirrors.get(i), elements);
+                // the occurrences on the component beyond javac's copies are written on it, one per annotation of the declaration
+                int surplus = onComponent.getOrDefault(key, 0) - copies.get(key);
+                if (surplus > 0) {
+                    flags[i] = true;
+                    onComponent.put(key, onComponent.get(key) - 1);
+                }
+            }
+            own.put(written.getKey(), flags);
+        }
+        return own;
+    }
+
+    /**
+     * A key that two annotations have alike when they are the same annotation with the same members, as
+     * {@link AnnotationValues} compares them: by annotation type and by the value of each member, matched by name and
+     * with the defaults of those left out, the elements of an array-valued member in order.
+     *
+     * @param mirror The annotation
+     * @param elements javac's elements
+     * @return The key
+     */
+    static String key(AnnotationMirror mirror, Elements elements) {
+        StringBuilder key = new StringBuilder("@").append(mirror.getAnnotationType().toString()).append('(');
+        Map<String, AnnotationValue> members = new TreeMap<>();
+        elements.getElementValuesWithDefaults(mirror).forEach((member, value) -> members.put(member.getSimpleName().toString(), value));
+        members.forEach((member, value) -> key.append(member).append('=').append(memberKey(value.getValue(), elements)).append(';'));
+        return key.append(')').toString();
+    }
+
+    private static String memberKey(Object value, Elements elements) {
+        if (value instanceof AnnotationMirror annotation) {
+            return key(annotation, elements);
+        }
+        if (value instanceof List<?> values) {
+            StringBuilder key = new StringBuilder("{");
+            for (Object element : values) {
+                key.append(memberKey(element instanceof AnnotationValue annotationValue ? annotationValue.getValue() : element, elements)).append(',');
+            }
+            return key.append('}').toString();
+        }
+        if (value instanceof VariableElement constant) {
+            return constant.asType() + "." + constant.getSimpleName();
+        }
+        if (value instanceof String string) {
+            return '"' + string.replace("\\", "\\\\").replace("\"", "\\\"") + '"';
+        }
+        return value.getClass().getSimpleName() + ':' + value;
+    }
+
+    /**
+     * The annotations, with those a repeatable annotation's container holds in place of the container.
+     */
+    private static List<AnnotationMirror> expanded(List<? extends AnnotationMirror> mirrors) {
+        List<AnnotationMirror> expanded = new ArrayList<>();
+        for (AnnotationMirror mirror : mirrors) {
+            List<AnnotationMirror> contained = contained(mirror);
+            if (contained.isEmpty()) {
+                expanded.add(mirror);
+            } else {
+                expanded.addAll(contained);
+            }
+        }
+        return expanded;
+    }
+
+    private static List<AnnotationMirror> contained(AnnotationMirror mirror) {
+        List<AnnotationMirror> contained = new ArrayList<>();
+        for (Map.Entry<? extends ExecutableElement, ? extends AnnotationValue> member : mirror.getElementValues().entrySet()) {
+            if (member.getKey().getSimpleName().contentEquals("value") && member.getValue().getValue() instanceof List<?> values) {
+                for (Object value : values) {
+                    if (!(value instanceof AnnotationValue annotationValue) || !(annotationValue.getValue() instanceof AnnotationMirror containedMirror)) {
+                        return List.of();
+                    }
+                    contained.add(containedMirror);
+                }
+            }
+        }
+        return contained;
+    }
+
+    private static Map<String, List<AnnotationMirror>> byName(List<AnnotationMirror> mirrors) {
+        Map<String, List<AnnotationMirror>> byName = new LinkedHashMap<>();
+        for (AnnotationMirror mirror : mirrors) {
+            if (mirror.getAnnotationType().asElement() instanceof TypeElement type) {
+                byName.computeIfAbsent(type.getQualifiedName().toString(), name -> new ArrayList<>()).add(mirror);
+            }
+        }
+        return byName;
+    }
+
+    /**
+     * The names of the annotations written on a declaration, the only ones javac copies to the innermost component
+     * type of its array type: not those Micronaut adds from the method it overrides. The annotations a repeatable
+     * annotation's container holds are named as well as the container. None where the element is not javac's.
+     *
+     * @param element The method, for its return type, the parameter or the field
+     * @return The names of the annotations written on it, if known
+     */
+    static @Nullable Set<String> writtenAnnotations(Element element) {
+        if (!(element.getNativeType() instanceof JavaNativeElement nativeElement)) {
+            return null;
+        }
+        Set<String> names = new HashSet<>();
+        for (AnnotationMirror mirror : nativeElement.element().getAnnotationMirrors()) {
+            addName(mirror, names);
+            for (AnnotationValue value : mirror.getElementValues().values()) {
+                addContainedNames(value, names);
+            }
+        }
+        return names;
+    }
+
+    /**
+     * Names the annotations a member of an annotation holds, as the value of a repeatable annotation's container.
+     */
+    private static void addContainedNames(AnnotationValue value, Set<String> names) {
+        if (!(value.getValue() instanceof List<?> values)) {
+            return;
+        }
+        for (Object contained : values) {
+            if (contained instanceof AnnotationValue containedValue && containedValue.getValue() instanceof AnnotationMirror containedMirror) {
+                addName(containedMirror, names);
+            }
+        }
+    }
+
+    private static void addName(AnnotationMirror mirror, Set<String> names) {
+        if (mirror.getAnnotationType().asElement() instanceof TypeElement type) {
+            names.add(type.getQualifiedName().toString());
+        }
     }
 
     private static @Nullable Tree declaredType(@Nullable Tree declaration) {

@@ -330,6 +330,297 @@ class ValidatedSpec extends Specification {
         beanContext.close()
     }
 
+    def "test an implementation inherits a constraint written on the list type of an array that the declaration has too"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        when: 'an empty list first in a nonempty array, for @NotEmpty java.util.@NotEmpty List<String>[]'
+        bean.nonEmptyLists("a")
+
+        then: 'the empty list breaks its own @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('nonEmptyLists.<return value>[0]')
+
+        when: 'the parameter holds an empty list'
+        bean.acceptNonEmptyLists([List.of(), List.of("a")] as List[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('acceptNonEmptyLists.lists[0]')
+
+        when: 'the array is empty'
+        bean.acceptNonEmptyLists(new List[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptNonEmptyLists.lists: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test an override that constrains the array keeps the constraint it inherits on the list type"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        when: 'an empty list first in a nonempty array: the override @NotEmpty List<String>[] of java.util.@NotEmpty List<String>[]'
+        bean.constrainedLists("a")
+
+        then: 'the empty list breaks the inherited @NotEmpty'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be empty']
+        e.message.contains('constrainedLists.<return value>[0]')
+
+        when: 'the array is empty'
+        bean.constrainedLists()
+
+        then: 'it breaks the override\'s own @NotEmpty'
+        e = thrown(ConstraintViolationException)
+        e.message == "constrainedLists.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test an override that constrains the array with a repeatable constraint keeps the one it inherits on the list type"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'three lists of one element: the override @Size(min = 3) List<String>[] of java.util.@Size(max = 4) List<String>[]'
+        bean.boundedLists(1, 1, 1).length == 3
+
+        when: 'a list holds five elements'
+        bean.boundedLists(1, 5, 1)
+
+        then: 'it breaks the inherited @Size(max = 4)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 0 and 4']
+        e.message.contains('boundedLists.<return value>[1]')
+
+        when: 'the array holds two lists'
+        bean.boundedLists(1, 1)
+
+        then: 'it breaks the override\'s own @Size(min = 3)'
+        e = thrown(ConstraintViolationException)
+        e.message == "boundedLists.<return value>: size must be between 3 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test an unannotated override cascades into the array its method's inherited @Valid applies to"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'a valid element of the override of @Valid ArrayPerson[] people(String)'
+        bean.people("Alice")*.name() == ["Alice"]
+
+        when: 'the element has a blank name'
+        bean.people("")
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be blank']
+        e.message.contains('people.<return value>[0].name')
+
+        when: 'a parameter of the override of acceptPeople(@Valid ArrayPerson[]) holds an element with a blank name'
+        bean.acceptPeople([new ArrayPerson("")] as ArrayPerson[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['must not be blank']
+        e.message.contains('acceptPeople.people[0].name')
+
+        when: 'its element is valid'
+        bean.acceptPeople([new ArrayPerson("Alice")] as ArrayPerson[])
+
+        then:
+        noExceptionThrown()
+
+        cleanup:
+        beanContext.close()
+    }
+
+    def "test an override with two repeatable constraints on the array keeps the one it inherits on the list type, in either order (#method)"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'two lists within the inherited maximum: @Size(min = 1) and @Size(max = 2) on the array, java.util.@Size(max = 2) on the list type'
+        bean."$method"(1, 2).length == 2
+
+        when: 'a list holds three elements'
+        bean."$method"(3)
+
+        then: 'it breaks the inherited @Size(max = 2)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 0 and 2']
+        e.message.contains("${method}.<return value>[0]")
+
+        when: 'the array holds three lists'
+        bean."$method"(1, 1, 1)
+
+        then: 'it breaks the override\'s @Size(max = 2)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 0 and 2"
+
+        when: 'the array is empty'
+        bean."$method"()
+
+        then: 'it breaks the override\'s @Size(min = 1)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 1 and 2147483647"
+
+        cleanup:
+        beanContext.close()
+
+        where:
+        method << ['maxLists', 'reversedMaxLists']
+    }
+
+    def "test an override with two repeatable constraints on the array applies only the one it inherits to the list type, in either order (#method)"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect: 'a list of three elements, above the array\'s maximum: @Size(min = 1) and @Size(max = 2) on the array, java.util.@Size(min = 1) on the list type'
+        bean."$method"(3).length == 1
+
+        when: 'a list is empty'
+        bean."$method"(1, 0)
+
+        then: 'it breaks the inherited @Size(min = 1)'
+        def e = thrown(ConstraintViolationException)
+        e.constraintViolations*.message == ['size must be between 1 and 2147483647']
+        e.message.contains("${method}.<return value>[1]")
+
+        when: 'the array holds three lists'
+        bean."$method"(1, 1, 1)
+
+        then: 'it breaks the override\'s @Size(max = 2)'
+        e = thrown(ConstraintViolationException)
+        e.message == "${method}.<return value>: size must be between 0 and 2"
+
+        cleanup:
+        beanContext.close()
+
+        where:
+        method << ['minLists', 'reversedMinLists']
+    }
+
+    def "test an implementation inherits the constraints of array components from the interface"() {
+        given:
+        ApplicationContext beanContext = ApplicationContext.run()
+        ArrayContract bean = beanContext.getBean(ArrayContract)
+
+        expect:
+        bean.rows(["a"] as String[]).length == 1
+        bean.nameLists("a", "b").length == 2
+        bean.names("a").length == 1
+
+        when: 'a row of String[] @NotEmpty [] is empty'
+        bean.rows(["a"] as String[], new String[0])
+
+        then:
+        def e = thrown(ConstraintViolationException)
+        e.message == "rows.<return value>[1]<array element>: must not be empty"
+
+        when: 'a row of the parameter is empty'
+        bean.acceptRows([new String[0]] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptRows.rows[0]<array element>: must not be empty"
+
+        when: 'a name of @Size(min = 2) List<@NotBlank String>[] is blank'
+        bean.nameLists("a", " ")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>[1][0]<list element>: must not be blank"
+
+        when: 'the array holds one list'
+        bean.nameLists("a")
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "nameLists.<return value>: size must be between 2 and 2147483647"
+
+        when: 'the array String @NotEmpty [] is empty'
+        bean.names()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "names.<return value>: must not be empty"
+
+        when: 'the parameter String @NotEmpty [] is empty'
+        bean.acceptNames(new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "acceptNames.names: must not be empty"
+
+        when: 'a row of String[][] overriding Object[] @NotEmpty [] is empty'
+        bean.objectRows(["a"] as String[], new String[0])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectRows.<return value>[1]<array element>: must not be empty"
+
+        when: 'rows of two to four names for String[] @Size(max = 4) [] overriding String[] @Size(min = 2) []'
+        def rows = bean.sizedRows(["a", "b"] as String[], ["a", "b", "c", "d"] as String[])
+
+        then: 'both constraints are kept'
+        rows.length == 2
+
+        when: 'a row of one name'
+        bean.sizedRows(["a"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 2 and 2147483647"
+
+        when: 'a row of five names'
+        bean.sizedRows(["a", "b", "c", "d", "e"] as String[])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "sizedRows.<return value>[0]<array element>: size must be between 0 and 4"
+
+        when: 'String[][] overriding java.lang.@NotNull Object @NotEmpty [], of fewer dimensions, is empty'
+        bean.objectArrays()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>: must not be empty"
+
+        when: 'it holds a null row'
+        bean.objectArrays([null] as String[][])
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "objectArrays.<return value>[0]<array element>: must not be null"
+
+        expect:
+        bean.cloneableRows(["a"] as String[]).length == 1
+
+        when: 'String[][] overriding Cloneable @NotEmpty [], whose String[] components are Cloneable, is empty'
+        bean.cloneableRows()
+
+        then:
+        e = thrown(ConstraintViolationException)
+        e.message == "cloneableRows.<return value>: must not be empty"
+
+        cleanup:
+        beanContext.close()
+    }
+
     def "test a constraint written on the list type of an array keeps applying to each list beside the declaration's"() {
         given:
         ApplicationContext beanContext = ApplicationContext.run()
