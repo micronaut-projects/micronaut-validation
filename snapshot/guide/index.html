@@ -212,6 +212,22 @@ build = [
 </div>
 </p>
 </div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+For Scala, add <code>micronaut-validation-processor</code> to the compile classpath, for example with the <code>compileOnly</code> configuration in Gradle. The Micronaut compiler plugin for Scala loads processors from there instead of from an annotation processor path.
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
 <div class="paragraph">
 <p>        <div class="listingblock multi-language-sample">
 <div class="title"></div>
@@ -392,14 +408,26 @@ class PersonService {
 }</code></pre>
 </div>
 </div>
-<div class="openblock lang-java lang-kotlin lang-groovy">
+<div class="listingblock multi-language-sample">
+<div class="title">Validating Methods</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import jakarta.inject.Singleton
+import jakarta.validation.constraints.NotBlank
+
+@Singleton
+class PersonService:
+  def sayHello(@NotBlank name: String): Unit =
+    println(s"Hello $name")</code></pre>
+</div>
+</div>
+<div class="openblock multi-language-text lang-java lang-kotlin lang-groovy lang-scala">
 <div class="content">
 <div class="paragraph">
 <p>The above example declares that the <code>@NotBlank</code> annotation will be validated when invoking the <code>sayHello</code> method.</p>
 </div>
 </div>
 </div>
-<div class="openblock lang-python">
+<div class="openblock multi-language-text lang-python">
 <div class="content">
 <div class="paragraph">
 <p>The above example declares that the <code>NotBlank</code> constraint will be validated when invoking the <code>say_hello</code> method. Constraints on parameters are declared with <code>typing.Annotated</code>.</p>
@@ -417,6 +445,22 @@ If you use Kotlin, the class and method must be declared <code>open</code> so Mi
 </td>
 </tr>
 </table>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+In Scala, a class with validated methods and the methods themselves must not be <code>final</code>, so that Micronaut can create a compile-time subclass.
+</td>
+</tr>
+</table>
+</div>
+</div>
 </div>
 <div class="paragraph">
 <p>A <code>jakarta.validation.ConstraintViolationException</code> is thrown if a validation error occurs. For example:</p>
@@ -526,6 +570,26 @@ class PersonServiceSpec extends Specification {
         e.message == "sayHello.name: must not be blank" //  <b class="conum">(2)</b>
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">ConstraintViolationException Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import io.micronaut.test.extensions.junit5.annotation.MicronautTest
+import jakarta.validation.ConstraintViolationException
+import org.junit.jupiter.api.Assertions.{assertEquals, assertThrows}
+import org.junit.jupiter.api.Test
+
+@MicronautTest
+class PersonServiceSpec(personService: PersonService):
+
+  @Test
+  def testThatNameIsValidated(): Unit =
+    val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+      personService.sayHello("") // <b class="conum">(1)</b>
+    )
+
+    assertEquals("sayHello.name: must not be blank", exception.getMessage) // <b class="conum">(2)</b></code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -638,6 +702,20 @@ class Person {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">POJO Validation Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import io.micronaut.core.annotation.Introspected
+import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.NotBlank
+
+@Introspected
+case class Person(
+  @NotBlank name: String,
+  @Min(value = 18) age: Int
+)</code></pre>
+</div>
+</div>
 <div class="admonitionblock tip">
 <table>
 <tr>
@@ -652,6 +730,13 @@ The <a href="https://docs.micronaut.io/latest/api/io/micronaut/core/annotation/I
 </div>
 <div class="paragraph">
 <p>The above example defines a <code>Person</code> class that has two properties (<code>name</code> and <code>age</code>) that have constraints applied. Note that in Java the annotations can be on the field or the getter, with Kotlin data classes, the annotation should target the field, and in Python the constraints are declared on the attributes of a <code>dataclass</code> with <code>typing.Annotated</code>.</p>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="paragraph">
+<p>With a Scala case class, declare the annotations on the constructor parameters.</p>
+</div>
+</div>
 </div>
 <div class="paragraph">
 <p>To validate the class manually, inject an instance of <a href="../api/io/micronaut/validation/validator/Validator.html">Validator</a>:</p>
@@ -717,6 +802,21 @@ void "test person is validated with validator"() {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Manual Validation Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Inject
+var validator: Validator = uninitialized
+
+@Test
+def testThatPersonIsValidWithValidator(): Unit =
+  val person = Person(name = "", age = 10)
+
+  val constraintViolations = validator.validate(person) // <b class="conum">(1)</b>
+
+  assertEquals(2, constraintViolations.size) // <b class="conum">(2)</b></code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -772,6 +872,15 @@ class PersonService {
         println "Hello $person.name"
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">ConstraintViolationException Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Singleton
+class PersonService:
+  def sayHello(@Valid person: Person): Unit =
+    println(s"Hello ${person.name}")</code></pre>
 </div>
 </div>
 <div class="paragraph">
@@ -845,6 +954,23 @@ void "test person name is validated"() {
     def e = thrown(ConstraintViolationException)
     e.constraintViolations.size() == 2 //  <b class="conum">(2)</b>
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Manual Validation Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Inject
+var personService: PersonService = uninitialized
+
+@Test
+def testThatPersonIsValid(): Unit =
+  val person = Person(name = "", age = 10)
+
+  val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+    personService.sayHello(person) // <b class="conum">(1)</b>
+  )
+
+  assertEquals(2, exception.getConstraintViolations.size) // <b class="conum">(2)</b></code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -943,6 +1069,24 @@ class BookInfoService {
         println("Set the start pages for all sections of book " + bookName)
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Iterables Validation Example</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Singleton
+class BookInfoService:
+  def setBookAuthors(
+      @NotBlank bookName: String,
+      authors: java.util.List[String @NotBlank] // <b class="conum">(1)</b>
+  ): Unit =
+    println(s"Set book authors for book $bookName")
+
+  def setBookSectionPages(
+      @NotBlank bookName: String,
+      sectionStartPages: java.util.Map[String @NotBlank, Integer @Min(value = 1)] // <b class="conum">(2)</b>
+  ): Unit =
+    println(s"Set the start pages for all sections of book $bookName")</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -1072,6 +1216,31 @@ void testSectionsAreValidated() {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Test
+def testAuthorNamesAreValidated(): Unit =
+  val authors = List("Me", "").asJava
+
+  val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+    bookInfoService.setBookAuthors("My Book", authors)
+  )
+
+  assertEquals("setBookAuthors.authors[1]&lt;list element&gt;: must not be blank",
+    exception.getMessage) // <b class="conum">(1)</b>
+
+@Test
+def testSectionsAreValidated(): Unit =
+  val sectionStartPages = Map("" -&gt; Integer.valueOf(1)).asJava
+
+  val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+    bookInfoService.setBookSectionPages("My Book", sectionStartPages)
+  )
+
+  assertEquals("setBookSectionPages.sectionStartPages[]&lt;map key&gt;: must not be blank",
+    exception.getMessage) // <b class="conum">(2)</b></code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -1083,6 +1252,22 @@ void testSectionsAreValidated() {
 <td>The violation was found in Map&#8217;s key</td>
 </tr>
 </table>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+In Scala, declare the parameter with a Java collection type such as <code>java.util.List</code> or <code>java.util.Map</code>. Constraints on the elements of Scala collections and <code>Option</code> are not validated.
+</td>
+</tr>
+</table>
+</div>
+</div>
 </div>
 <div class="admonitionblock note">
 <table>
@@ -1211,6 +1396,26 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Example Constraint Annotation</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import jakarta.validation.Constraint
+import java.lang.annotation.{Annotation, Retention, RetentionPolicy}
+import scala.annotation.StaticAnnotation
+
+@Retention(RetentionPolicy.RUNTIME)
+@Constraint(validatedBy = Array(classOf[MyValidatorBean])) // <b class="conum">(1)</b>
+class DurationPattern(
+  val message: String = "invalid duration ({validatedValue})" // <b class="conum">(2)</b>
+) extends StaticAnnotation, Annotation:
+  override def annotationType(): Class[? &lt;: Annotation] = classOf[DurationPattern]
+
+object DurationPattern:
+  /** Defines several constraints on the same element. */
+  @Retention(RetentionPolicy.RUNTIME)
+  class List(val value: Array[DurationPattern]) extends StaticAnnotation // <b class="conum">(3)</b></code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -1237,6 +1442,22 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME
 </td>
 <td class="content">
 In Python an annotation is a function that returns a decorator; its parameters are the annotation members. Since the annotation references the validator class in <code>validatedBy</code>, the validator declares the annotation type argument as a forward reference (<code>ConstraintValidator["DurationPattern", object]</code>) with the import guarded by <code>typing.TYPE_CHECKING</code> to avoid a circular import.
+</td>
+</tr>
+</table>
+</div>
+</div>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="admonitionblock note">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-note" title="Note"></i>
+</td>
+<td class="content">
+In Scala an annotation is a class that extends <code>StaticAnnotation</code>; its constructor parameters are the annotation members. A constraint must also extend <code>java.lang.annotation.Annotation</code> and implement <code>annotationType()</code>, because the type argument of <code>ConstraintValidator</code> has to be a Java annotation.
 </td>
 </tr>
 </table>
@@ -1369,6 +1590,27 @@ class MyValidatorBean implements ConstraintValidator&lt;DurationPattern, Object&
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Example Constraint Validator Bean</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import io.micronaut.core.annotation.AnnotationValue
+import io.micronaut.validation.validator.constraints.{ConstraintValidator, ConstraintValidatorContext}
+import jakarta.inject.Singleton
+
+import java.time.Duration
+import scala.util.Try
+
+@Singleton
+class MyValidatorBean extends ConstraintValidator[DurationPattern, Object]:
+
+  override def isValid(
+      value: Object,
+      annotationMetadata: AnnotationValue[DurationPattern],
+      context: ConstraintValidatorContext): Boolean =
+    context.messageTemplate("invalid duration ({validatedValue}), additional custom message") // <b class="conum">(1)</b>
+    Option(value).forall(v =&gt; Try(Duration.parse(v.toString)).isSuccess)</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -1467,6 +1709,26 @@ class MyValidatorFactory {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Example Constraint Validator Factory</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import io.micronaut.context.annotation.Factory
+import io.micronaut.validation.validator.constraints.ConstraintValidator
+import jakarta.inject.Singleton
+
+import java.time.Duration
+import scala.util.Try
+
+@Factory
+class MyValidatorFactory:
+
+  @Singleton
+  def durationPatternValidator(): ConstraintValidator[DurationPattern, Object] =
+    (value, _, context) =&gt;
+      context.messageTemplate("invalid duration ({validatedValue}), additional custom message") // <b class="conum">(1)</b>
+      Option(value).forall(v =&gt; Try(Duration.parse(v.toString)).isSuccess)</code></pre>
+</div>
+</div>
 <div class="colist arabic">
 <table>
 <tr>
@@ -1558,6 +1820,26 @@ class HolidayService {
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Example Custom Constraint Usage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Singleton
+class HolidayService:
+
+  @Executable
+  def startHoliday(@NotBlank person: String, @DurationPattern duration: String): String =
+    val d = Duration.parse(duration)
+    s"Person $person is off on holiday for ${d.toMinutes} minutes"
+
+  def startHoliday(
+      @DurationPattern fromDuration: String,
+      @DurationPattern toDuration: String,
+      @NotBlank person: String): String =
+    val d = Duration.parse(fromDuration)
+    val e = Duration.parse(toDuration)
+    s"Person $person is off on holiday from $d to $e"</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>To verify the above examples validates the <code>duration</code> parameter, define a test:</p>
 </div>
@@ -1635,6 +1917,35 @@ fun testCustomValidator() {
     def e = thrown(ConstraintViolationException)
     e.message == "startHoliday.duration: invalid duration (junk), additional custom message" //  <b class="conum">(2)</b>
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Testing Example Custom Constraint Usage</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">@Inject
+var holidayService: HolidayService = uninitialized
+
+@Test
+def testCustomValidator(): Unit =
+  val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+    holidayService.startHoliday("Fred", "junk") // <b class="conum">(1)</b>
+  )
+
+  assertEquals("startHoliday.duration: invalid duration (junk), additional custom message", exception.getMessage) // <b class="conum">(2)</b>
+
+// Issue:: micronaut-core/issues/6519
+@Test
+def testCustomAndDefaultValidator(): Unit =
+  val exception = assertThrows(classOf[ConstraintViolationException], () =&gt;
+    holidayService.startHoliday("fromDurationJunk", "toDurationJunk", "")
+  )
+
+  val messages = exception.getConstraintViolations.asScala
+    .map(violation =&gt; violation.getPropertyPath.toString -&gt; violation.getMessage)
+    .toMap
+  assertEquals("must not be blank", messages("startHoliday.person"))
+  assertEquals("invalid duration (fromDurationJunk), additional custom message", messages("startHoliday.fromDuration"))
+  assertEquals("invalid duration (toDurationJunk), additional custom message", messages("startHoliday.toDuration"))</code></pre>
 </div>
 </div>
 <div class="colist arabic">
@@ -1811,8 +2122,34 @@ import static java.lang.annotation.RetentionPolicy.RUNTIME
 }</code></pre>
 </div>
 </div>
+<div class="listingblock multi-language-sample">
+<div class="title">Annotation Validation</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import java.lang.annotation.{Retention, RetentionPolicy}
+import scala.annotation.StaticAnnotation
+
+@Retention(RetentionPolicy.RUNTIME)
+class TimeOff(@DurationPattern val duration: String) extends StaticAnnotation</code></pre>
+</div>
+</div>
 <div class="paragraph">
 <p>If you attempt to use <code>@TimeOff(duration="junk")</code> in your source, Micronaut will fail compilation due to the <code>duration</code> value violating the <code>DurationPattern</code> constraint.</p>
+</div>
+<div class="openblock multi-language-text lang-scala">
+<div class="content">
+<div class="admonitionblock warning">
+<table>
+<tr>
+<td class="icon">
+<i class="fa icon-warning" title="Warning"></i>
+</td>
+<td class="content">
+Micronaut Scala 1.0.0-M3 does not validate annotation values at compile time with this version of Micronaut Validation, so in Scala an invalid <code>duration</code> compiles without an error.
+</td>
+</tr>
+</table>
+</div>
+</div>
 </div>
 <div class="admonitionblock note">
 <table>
@@ -1903,6 +2240,23 @@ class DurationPatternValidator implements ConstraintValidator&lt;DurationPattern
         return value == null || value.toString() ==~ /^PT?[\d]+[SMHD]{1}$/
     }
 }</code></pre>
+</div>
+</div>
+<div class="listingblock multi-language-sample">
+<div class="title">Example Constraint Validator</div>
+<div class="content">
+<pre class="highlightjs highlight"><code class="language-scala hljs" data-lang="scala">import io.micronaut.core.annotation.AnnotationValue
+import io.micronaut.validation.validator.constraints.{ConstraintValidator, ConstraintValidatorContext}
+
+import java.time.Duration
+import scala.util.Try
+
+class DurationPatternValidator extends ConstraintValidator[DurationPattern, CharSequence]:
+  override def isValid(
+      value: CharSequence,
+      annotationMetadata: AnnotationValue[DurationPattern],
+      context: ConstraintValidatorContext): Boolean =
+    Option(value).forall(v =&gt; Try(Duration.parse(v.toString)).isSuccess)</code></pre>
 </div>
 </div>
 <div class="paragraph">
